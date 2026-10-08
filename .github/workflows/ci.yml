@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  backend-lint-and-test:
+    name: Backend (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          check-latest: true
+
+      - name: Check if backend directory exists
+        id: check_backend
+        run: |
+          if [ -f "go.mod" ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "go.mod not found yet in backend/, skipping until scaffolded"
+          fi
+
+      - name: Verify dependencies
+        if: steps:check_backend.outputs.exists == 'true'
+        run: go mod verify
+
+      - name: Run Go tests & race detector
+        if: steps:check_backend.outputs.exists == 'true'
+        run: go test -v -race ./...
+
+      - name: Build backend binary
+        if: steps:check_backend.outputs.exists == 'true'
+        run: go build -v ./cmd/server
+
+  flutter-lint-and-test:
+    name: Mobile App (Flutter)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Check if app directory exists
+        id: check_app
+        run: |
+          if [ -f "pubspec.yaml" ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "pubspec.yaml not found yet in app/, skipping until scaffolded"
+          fi
+
+      - name: Install dependencies
+        if: steps:check_app.outputs.exists == 'true'
+        run: flutter pub get
+
+      - name: Analyze Flutter code (Linter)
+        if: steps:check_app.outputs.exists == 'true'
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        if: steps:check_app.outputs.exists == 'true'
+        run: flutter test
