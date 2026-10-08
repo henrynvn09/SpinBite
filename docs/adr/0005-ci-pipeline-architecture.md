@@ -21,7 +21,7 @@ We need an automated CI/CD pipeline that ensures code quality, runs tests, verif
    - **Stage 2 (Docker Build & Image Verification)**: Builds the container image using `docker/build-push-action` with Docker Buildx. Verifies multi-stage Dockerfile (`builder` -> minimal `distroless` or `alpine` scratch image). Does not push to public registry on PRs (or pushes to private GitHub Container Registry `ghcr.io` if tagged).
 
 3. **Flutter App Stages**:
-   - **Stage 1 (Analyze & Test)**: Runs `flutter analyze` and `flutter test`.
+   - **Stage 1 (Analyze, Unit & Component Tests)**: Runs `flutter analyze` and `flutter test` executing both unit tests and component/widget tests (`testWidgets`) for UI elements (wheel widget, mode selector, modals).
    - **Stage 2 (Build Verification)**: Runs `flutter build apk --debug` to verify packaging without releasing or attaching the APK to GitHub Releases (local builds remain on developer machines).
 
 4. **Triggers**:
