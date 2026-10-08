@@ -24,7 +24,8 @@ Users can spin an interactive wheel or view ranked lists across **Cuisines**, **
   1. `🍜 Cuisine` (e.g., Vietnamese, Mexican, Italian, Thai, American)
   2. `🍲 Dish` (e.g., Phở Bò, Birria Tacos, Margherita Pizza, Pad Thai)
   3. `🏪 Restaurant` (e.g., Pho Saigon, Taqueria Los Gallos, Trattoria Lucca)
-* **Wheel Slice Capacity**: Dynamically loads 6 to 10 candidates per spin.
+* **Wheel Slice Capacity**: Dynamically loads 8 to 10 candidates per spin.
+* **Candidate Sampling Strategy**: The backend selects candidates from the highest-rated qualifying items within the geographic radius and randomly samples 8–10 of them.
 * **Spin Action**: Triggered via center button or tap-to-spin.
 * **Slice Management (Candidate Sheet)**:
   - Slide-up bottom sheet showing the active items on the wheel.
@@ -35,6 +36,8 @@ Users can spin an interactive wheel or view ranked lists across **Cuisines**, **
 ### Feature 2: Flexible Flow & Transition Bridges
 *Allows the user to customize their decision path in any order.*
 
+* **Cuisine Identification**: Relies on a direct `cuisine` attribute on restaurants (sourced from Google Maps categories).
+* **Location Handling**: Hybrid GPS — queries using device coordinates if granted, with automatic zero-error fallback to the default crawled metro area (DFW).
 * **Path A: Cuisine First**
   - Wheel spins and lands on: `Vietnamese`
   - Result card offers:
@@ -52,6 +55,7 @@ Users can spin an interactive wheel or view ranked lists across **Cuisines**, **
   - Result card offers:
     - 🗺️ **"Open in Google Maps"**
     - 🔄 **"Re-spin / Veto"**
+
 
 ---
 
