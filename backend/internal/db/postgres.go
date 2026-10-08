@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/henrynvn09/spinbite/backend/internal/models"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -67,22 +68,38 @@ func (r *PostgresRepository) GetRestaurants(ctx context.Context, cuisine string,
 	if limit <= 0 {
 		limit = 20
 	}
-	query := `
+	var conditions []string
+	conditions = append(conditions, "r.processing_state = 'INDEXED'")
+	conditions = append(conditions, "ST_DWithin(r.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)")
+
+	args := []any{lng, lat, radiusMeters}
+	if cuisine != "" {
+		args = append(args, cuisine)
+		conditions = append(conditions, fmt.Sprintf("r.cuisine = $%d", len(args)))
+	}
+	args = append(args, limit)
+	limitPlaceholder := fmt.Sprintf("$%d", len(args))
+
+	query := fmt.Sprintf(`
 		SELECT 
 			r.id::text,
 			r.name,
 			r.address,
 			COALESCE(r.google_place_id, ''),
+			COALESCE(r.cuisine, ''),
+			COALESCE(r.rating, 4.5)::float8,
+			COALESCE(r.review_count, 0),
+			COALESCE(r.price_level, 2),
 			ST_Y(r.location::geometry) as lat,
 			ST_X(r.location::geometry) as lng,
 			ST_Distance(r.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) as dist_m
 		FROM restaurants r
-		WHERE r.processing_state = 'INDEXED'
-		  AND ST_DWithin(r.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
-		ORDER BY dist_m ASC
-		LIMIT $4;
-	`
-	rows, err := r.pool.Query(ctx, query, lng, lat, radiusMeters, limit)
+		WHERE %s
+		ORDER BY r.rating DESC, r.review_count DESC
+		LIMIT %s;
+	`, strings.Join(conditions, " AND "), limitPlaceholder)
+
+	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -91,14 +108,27 @@ func (r *PostgresRepository) GetRestaurants(ctx context.Context, cuisine string,
 	var result []models.Restaurant
 	for rows.Next() {
 		var res models.Restaurant
+		var cuisineStr string
 		var dist float64
-		err := rows.Scan(&res.ID, &res.Name, &res.Address, &res.GooglePlaceID, &res.Latitude, &res.Longitude, &dist)
+		err := rows.Scan(
+			&res.ID,
+			&res.Name,
+			&res.Address,
+			&res.GooglePlaceID,
+			&cuisineStr,
+			&res.Rating,
+			&res.ReviewCount,
+			&res.PriceLevel,
+			&res.Latitude,
+			&res.Longitude,
+			&dist,
+		)
 		if err != nil {
 			continue
 		}
-		res.Rating = 4.5
-		res.ReviewCount = 120
-		res.PriceLevel = 2
+		if cuisineStr != "" {
+			res.Cuisine = &cuisineStr
+		}
 		res.DistanceMeters = &dist
 		res.MapURL = buildMapURL(res.Name, res.GooglePlaceID)
 		result = append(result, res)
@@ -110,7 +140,33 @@ func (r *PostgresRepository) GetDishes(ctx context.Context, cuisine string, diet
 	if limit <= 0 {
 		limit = 20
 	}
-	query := `
+	var conditions []string
+	conditions = append(conditions, "m.is_current = true")
+	conditions = append(conditions, "r.processing_state = 'INDEXED'")
+	conditions = append(conditions, "ST_DWithin(r.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)")
+
+	args := []any{lng, lat, radiusMeters}
+	if cuisine != "" {
+		args = append(args, cuisine)
+		conditions = append(conditions, fmt.Sprintf("r.cuisine = $%d", len(args)))
+	}
+	for _, diet := range dietary {
+		upper := strings.ToUpper(strings.TrimSpace(diet))
+		switch upper {
+		case "HALAL":
+			conditions = append(conditions, "r.is_halal = true")
+		case "VEGAN":
+			conditions = append(conditions, "r.is_vegan = true")
+		case "VEGETARIAN":
+			conditions = append(conditions, "r.is_vegetarian = true")
+		case "GLUTEN_FREE":
+			conditions = append(conditions, "r.is_gluten_free = true")
+		}
+	}
+	args = append(args, limit)
+	limitPlaceholder := fmt.Sprintf("$%d", len(args))
+
+	query := fmt.Sprintf(`
 		SELECT 
 			d.id::text,
 			d.name,
@@ -119,16 +175,17 @@ func (r *PostgresRepository) GetDishes(ctx context.Context, cuisine string, diet
 			d.base_price,
 			r.id::text as rest_id,
 			r.name as rest_name,
-			COALESCE(r.google_place_id, '')
+			COALESCE(r.google_place_id, ''),
+			COALESCE(r.rating, 4.5)::float8
 		FROM dishes d
 		JOIN menus m ON d.menu_id = m.id
 		JOIN restaurants r ON m.restaurant_id = r.id
-		WHERE m.is_current = true
-		  AND r.processing_state = 'INDEXED'
-		  AND ST_DWithin(r.location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
-		LIMIT $4;
-	`
-	rows, err := r.pool.Query(ctx, query, lng, lat, radiusMeters, limit)
+		WHERE %s
+		ORDER BY r.rating DESC
+		LIMIT %s;
+	`, strings.Join(conditions, " AND "), limitPlaceholder)
+
+	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -137,11 +194,20 @@ func (r *PostgresRepository) GetDishes(ctx context.Context, cuisine string, diet
 	var dishes []models.Dish
 	for rows.Next() {
 		var d models.Dish
-		err := rows.Scan(&d.ID, &d.Name, &d.CanonicalDish, &d.Description, &d.BasePrice, &d.RestaurantID, &d.RestaurantName, &d.GooglePlaceID)
+		err := rows.Scan(
+			&d.ID,
+			&d.Name,
+			&d.CanonicalDish,
+			&d.Description,
+			&d.BasePrice,
+			&d.RestaurantID,
+			&d.RestaurantName,
+			&d.GooglePlaceID,
+			&d.Rating,
+		)
 		if err != nil {
 			continue
 		}
-		d.Rating = 4.5
 		d.MapURL = buildMapURL(d.RestaurantName, d.GooglePlaceID)
 		dishes = append(dishes, d)
 	}

@@ -12,5 +12,5 @@ class FeatureFlags {
   static const bool enableLocalHistory = true;
 
   // 3-state cuisine mode
-  static const CuisineMode cuisineMode = CuisineMode.hardcoded;
+  static const CuisineMode cuisineMode = CuisineMode.database;
 }

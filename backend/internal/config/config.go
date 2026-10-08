@@ -31,7 +31,7 @@ func LoadConfig() Config {
 			EnableVetoAction:      true,
 			EnableDietarySettings: true,
 			EnableLocalHistory:    true,
-			CuisineMode:           CuisineModeHardcoded, // safe fallback until db cuisine column populated
+			CuisineMode:           CuisineModeDatabase, // live database now fully populated with 10 cuisines!
 		},
 	}
 }
