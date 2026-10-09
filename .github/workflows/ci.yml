@@ -1,84 +1,120 @@
-name: CI
+name: SpinBite Multi-Stage CI Pipeline
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'feature/**' ]
   pull_request:
     branches: [ main ]
 
 jobs:
-  backend-lint-and-test:
-    name: Backend (Go)
+  # ==========================================
+  # 1. Go Backend: Test, Lint & Docker Image
+  # ==========================================
+  backend-test:
+    name: Backend Unit Tests & Vet
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
     steps:
-      - name: Checkout code
+      - name: Checkout Code
         uses: actions/checkout@v4
 
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
-          check-latest: true
+          go-version: '1.25'
+          cache-dependency-path: backend/go.sum
 
-      - name: Check if backend directory exists
-        id: check_backend
-        run: |
-          if [ -f "go.mod" ]; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-            echo "go.mod not found yet in backend/, skipping until scaffolded"
-          fi
-
-      - name: Verify dependencies
-        if: steps:check_backend.outputs.exists == 'true'
+      - name: Verify Go Modules
         run: go mod verify
 
-      - name: Run Go tests & race detector
-        if: steps:check_backend.outputs.exists == 'true'
+      - name: Go Vet
+        run: go vet ./...
+
+      - name: Run Unit Tests
         run: go test -v -race ./...
 
-      - name: Build backend binary
-        if: steps:check_backend.outputs.exists == 'true'
-        run: go build -v ./cmd/server
+  backend-docker:
+    name: Backend Docker Image Build
+    needs: backend-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
-  flutter-lint-and-test:
-    name: Mobile App (Flutter)
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: false
+          tags: spinbite-backend:ci-test
+
+  # ==========================================
+  # 2. Flutter Mobile: Analyze, Test & Verify Build
+  # ==========================================
+  app-analyze-and-test:
+    name: Flutter Analyze, Unit & Component Tests
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
     steps:
-      - name: Checkout code
+      - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.47.6'
           channel: 'stable'
           cache: true
 
-      - name: Check if app directory exists
-        id: check_app
-        run: |
-          if [ -f "pubspec.yaml" ]; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-            echo "pubspec.yaml not found yet in app/, skipping until scaffolded"
-          fi
-
-      - name: Install dependencies
-        if: steps:check_app.outputs.exists == 'true'
+      - name: Install Dependencies
         run: flutter pub get
 
-      - name: Analyze Flutter code (Linter)
-        if: steps:check_app.outputs.exists == 'true'
+      - name: Analyze Static Code
         run: flutter analyze
 
-      - name: Run Flutter tests
-        if: steps:check_app.outputs.exists == 'true'
-        run: flutter test
+      - name: Run Unit & Component Tests
+        run: flutter test --coverage
+
+  app-build-verification:
+    name: Flutter Build APK (Verification Only - No Release)
+    needs: app-analyze-and-test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Build Debug APK (Verify Packaging)
+        run: flutter build apk --debug
