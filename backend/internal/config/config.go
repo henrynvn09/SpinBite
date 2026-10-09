@@ -1,5 +1,7 @@
 package config
 
+import "os"
+
 type CuisineMode string
 
 const (
@@ -23,15 +25,30 @@ type Config struct {
 }
 
 func LoadConfig() Config {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgresql://crawl:crawl_password@localhost:5433/crawl_menu"
+	}
+
+	cuisineMode := CuisineModeDatabase
+	if mode := os.Getenv("CUISINE_MODE"); mode != "" {
+		cuisineMode = CuisineMode(mode)
+	}
+
 	return Config{
-		Port:        "8080",
-		DatabaseURL: "postgresql://crawl:crawl_password@localhost:5433/crawl_menu",
+		Port:        port,
+		DatabaseURL: dbURL,
 		FeatureFlags: FeatureFlags{
 			EnableRankedListView:  true,
 			EnableVetoAction:      true,
 			EnableDietarySettings: true,
 			EnableLocalHistory:    true,
-			CuisineMode:           CuisineModeDatabase, // live database now fully populated with 10 cuisines!
+			CuisineMode:           cuisineMode,
 		},
 	}
 }
