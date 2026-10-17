@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/henrynvn09/spinbite/backend/internal/api"
@@ -16,27 +20,60 @@ func main() {
 	cfg := config.LoadConfig()
 
 	log.Printf("Connecting to PostgreSQL at %s...", cfg.DatabaseURL)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	initCtx, initCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer initCancel()
 
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("Failed to initialize connection pool: %v", err)
 	}
 	defer pool.Close()
 
-	if err := pool.Ping(ctx); err != nil {
+	if err := pool.Ping(initCtx); err != nil {
 		log.Printf("Warning: Database ping failed: %v", err)
 	} else {
 		log.Printf("Successfully connected to live crawl_menu database!")
 	}
 
 	repo := db.NewPostgresRepository(pool)
+	if err := repo.EnsureSchema(initCtx); err != nil {
+		log.Printf("Warning: Schema migration check: %v", err)
+	} else {
+		log.Printf("Verified database schema and indexes.")
+	}
+
 	server := api.NewServer(cfg, repo)
 
-	addr := ":" + cfg.Port
-	log.Printf("Starting SpinBite API server on %s...", addr)
-	if err := http.ListenAndServe(addr, server.Router()); err != nil {
-		log.Fatalf("Server exited with error: %v", err)
+	addr := cfg.Host + ":" + cfg.Port
+	httpServer := &http.Server{
+		Addr:              addr,
+		Handler:           server.Router(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20, // 1 MB
 	}
+
+	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Printf("Starting SpinBite API server on %s...", addr)
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("Server exited with error: %v", err)
+		}
+	}()
+
+	<-sigCtx.Done()
+	log.Printf("Shutting down SpinBite API server gracefully...")
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutdownCancel()
+
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Server forced shutdown: %v", err)
+	}
+	log.Printf("Server exited cleanly.")
 }
+

@@ -7,11 +7,15 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    env_file:
+      - .env
     environment:
+      - HOST=0.0.0.0
       - PORT=8080
       # Connect directly across Docker's bridge network to crawl_menu_db
       - DATABASE_URL=postgresql://crawl:crawl_password@crawl_menu_db:5432/crawl_menu
-      - CUISINE_MODE=database
+      - CUISINE_MODE=hardcoded
+      - GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY:-}
     networks:
       - crawl_network
 

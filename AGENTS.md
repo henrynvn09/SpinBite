@@ -1,6 +1,11 @@
 ## Agent skills
 
+### Operating Mode
+
+Always activate and follow `poteto-mode` (`/Users/henry/.agents/skills/poteto-mode/SKILL.md`).
+
 ### Issue tracker
+
 
 GitHub Issues via `gh` CLI. See `docs/agents/issue-tracker.md`.
 
@@ -19,3 +24,7 @@ Whenever designing, reviewing, scaffolding, or styling Flutter mobile interfaces
 - Skill Path: `/Users/henry/.agents/skills/ui-ux-pro-max/SKILL.md`
 - CLI Query Tool: `python3 /Users/henry/.agents/skills/ui-ux-pro-max/.claude/skills/ui-ux-pro-max/scripts/search.py "<query>" --stack flutter`
 - Pre-delivery UI checklist and accessibility rules must be followed before delivering Flutter widgets.
+
+### APK Export Destination
+
+Only build and export the release Android APK (`spinbite-release.apk`). Always copy it to `~/syncthing/spinbite-release.apk` so it automatically syncs to the test device. Do not build or sync debug APKs.

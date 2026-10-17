@@ -1,0 +1,24 @@
+# Environment & Secrets
+.env
+*.env
+!.env.example
+*.local
+AI_TUNNEL_NOTES.local.md
+*.local.md
+key.properties
+!key.properties.example
+*.jks
+*.keystore
+
+# Large data dumps and datasets
+data/
+
+# Mobile binaries
+*.apk
+*.aab
+
+# macOS system files
+.DS_Store
+
+# Logs
+*.log

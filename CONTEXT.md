@@ -47,3 +47,4 @@ _Avoid_: Favorite, starred
 **Dietary Preference**:
 User-level global settings (e.g., Halal, Vegan, Vegetarian) that automatically filter out non-qualifying dishes or restaurants.
 _Avoid_: Filter tag, allergy
+

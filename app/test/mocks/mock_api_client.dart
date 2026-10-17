@@ -47,6 +47,10 @@ class MockSpinBiteApiClient implements SpinBiteApiClient {
   };
 
   bool shouldThrow = false;
+  String? lastMode;
+  String? lastCuisine;
+  String? lastDish;
+  List<String>? lastDietary;
 
   @override
   Future<List<String>> getCuisines() async {
@@ -55,17 +59,55 @@ class MockSpinBiteApiClient implements SpinBiteApiClient {
   }
 
   @override
+  Future<Map<String, dynamic>> getConfig() async {
+    if (shouldThrow) throw Exception('Mock Network Error');
+    return {
+      'enable_ranked_list_view': true,
+      'enable_veto_action': true,
+      'enable_dietary_settings': true,
+      'enable_local_history': true,
+      'cuisine_mode': 'database',
+    };
+  }
+
+  @override
   Future<List<WheelCandidate>> getWheelCandidates({
     required String mode,
     String? cuisine,
+    String? dish,
     List<String>? dietary,
     double lat = 32.7767,
     double lng = -96.7970,
     double radius = 15000,
     int count = 8,
+    String? provider,
+    double? minRating,
+    int? minReviews,
   }) async {
     if (shouldThrow) throw Exception('Mock Network Error');
+    lastMode = mode;
+    lastCuisine = cuisine;
+    lastDish = dish;
+    lastDietary = dietary;
     final list = mockCandidatesByMode[mode] ?? mockCandidatesByMode['restaurant']!;
-    return list.take(count).toList();
+    var filtered = list;
+    if (minRating != null && minRating > 0) {
+      filtered = filtered.where((c) => c.rating >= minRating).toList();
+    }
+    return filtered.take(count).toList();
+  }
+
+  Map<String, dynamic>? lastTelemetryPayload;
+
+  @override
+  Future<Map<String, dynamic>> sendTelemetry(Map<String, dynamic> reportPayload) async {
+    if (shouldThrow) throw Exception('Mock Network Error');
+    lastTelemetryPayload = reportPayload;
+    return {
+      'status': 'received',
+      'report_id': 'rpt_mock_12345',
+      'entries_stored': (reportPayload['logs'] as List?)?.length ?? 0,
+      'received_at': DateTime.now().toIso8601String(),
+    };
   }
 }

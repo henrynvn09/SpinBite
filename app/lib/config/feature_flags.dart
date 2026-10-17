@@ -14,3 +14,4 @@ class FeatureFlags {
   // 3-state cuisine mode
   static const CuisineMode cuisineMode = CuisineMode.database;
 }
+

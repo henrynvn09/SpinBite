@@ -1,10 +1,15 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"math/rand"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -15,25 +20,34 @@ import (
 )
 
 var defaultCuisines = []string{
-	"Vietnamese",
-	"Mexican",
-	"Italian",
-	"Japanese",
-	"Thai",
 	"American",
 	"BBQ",
 	"Indian",
+	"Italian",
+	"Japanese",
 	"Korean",
 	"Mediterranean",
+	"Mexican",
+	"Thai",
+	"Vietnamese",
 }
 
 type Server struct {
-	cfg  config.Config
-	repo db.Repository
+	cfg          config.Config
+	repo         db.Repository
+	googleClient GooglePlacesClient
 }
 
 func NewServer(cfg config.Config, repo db.Repository) *Server {
-	return &Server{cfg: cfg, repo: repo}
+	return &Server{
+		cfg:          cfg,
+		repo:         repo,
+		googleClient: NewGooglePlacesClient(cfg.GooglePlacesAPIKey),
+	}
+}
+
+func (s *Server) SetGoogleClient(client GooglePlacesClient) {
+	s.googleClient = client
 }
 
 func (s *Server) Router() http.Handler {
@@ -43,11 +57,17 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
+	r.Use(SecurityHeaders)
+	r.Use(RequestSizeLimit(s.cfg.MaxRequestBodyBytes))
+
+	rateLimiter := NewRateLimiter(s.cfg.RateLimitRPM, s.cfg.RateLimitBurst)
+	r.Use(rateLimiter.Middleware())
+	r.Use(middleware.Timeout(30 * time.Second))
 
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
 		AllowedMethods:   []string{"GET", "POST", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-API-Key"},
 		AllowCredentials: false,
 		MaxAge:           300,
 	}))
@@ -60,6 +80,13 @@ func (s *Server) Router() http.Handler {
 		r.Get("/restaurants", s.handleGetRestaurants)
 		r.Get("/dishes", s.handleGetDishes)
 		r.Get("/wheel/candidates", s.handleGetWheelCandidates)
+		r.Post("/telemetry", s.handlePostTelemetry)
+
+		r.Group(func(r chi.Router) {
+			r.Use(RequireAdminKey(s.cfg.AdminAPIKey))
+			r.Get("/telemetry", s.handleGetTelemetry)
+			r.Get("/telemetry/{id}", s.handleGetTelemetryByID)
+		})
 	})
 
 	return r
@@ -67,12 +94,16 @@ func (s *Server) Router() http.Handler {
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	dbStatus := "healthy"
+	statusCode := http.StatusOK
+	statusText := "ok"
 	if err := s.repo.Ping(r.Context()); err != nil {
-		dbStatus = "unreachable: " + err.Error()
+		dbStatus = "unreachable"
+		statusCode = http.StatusServiceUnavailable
+		statusText = "degraded"
 	}
 
-	writeJSON(w, http.StatusOK, models.HealthResponse{
-		Status:   "ok",
+	writeJSON(w, statusCode, models.HealthResponse{
+		Status:   statusText,
 		Database: dbStatus,
 		Version:  "1.0.0",
 	})
@@ -111,15 +142,21 @@ func (s *Server) handleGetCuisines(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetRestaurants(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	cuisine := q.Get("cuisine")
-	lat := parseFloat(q.Get("lat"), 32.7767)     // default DFW lat
-	lng := parseFloat(q.Get("lng"), -96.7970)   // default DFW lng
-	radius := parseFloat(q.Get("radius"), 15000) // default 15km
-	limit := parseInt(q.Get("limit"), 20)
+	cuisine := sanitizeQueryParam(q.Get("cuisine"), 100)
+	dietary := parseList(q.Get("dietary"))
+	lat, lng, radius := parseGeoParams(q)
+	limit := parseInt(q.Get("limit"), models.DefaultResultLimit)
+	if limit < 1 {
+		limit = 1
+	} else if limit > 100 {
+		limit = 100
+	}
 
-	rests, err := s.repo.GetRestaurants(r.Context(), cuisine, lat, lng, radius, limit)
+	dish := sanitizeQueryParam(q.Get("dish"), 100)
+
+	rests, err := s.repo.GetRestaurants(r.Context(), cuisine, dietary, lat, lng, radius, limit, dish)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Error: err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, rests)
@@ -127,16 +164,19 @@ func (s *Server) handleGetRestaurants(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetDishes(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	cuisine := q.Get("cuisine")
+	cuisine := sanitizeQueryParam(q.Get("cuisine"), 100)
 	dietary := parseList(q.Get("dietary"))
-	lat := parseFloat(q.Get("lat"), 32.7767)
-	lng := parseFloat(q.Get("lng"), -96.7970)
-	radius := parseFloat(q.Get("radius"), 15000)
-	limit := parseInt(q.Get("limit"), 20)
+	lat, lng, radius := parseGeoParams(q)
+	limit := parseInt(q.Get("limit"), models.DefaultResultLimit)
+	if limit < 1 {
+		limit = 1
+	} else if limit > 100 {
+		limit = 100
+	}
 
 	dishes, err := s.repo.GetDishes(r.Context(), cuisine, dietary, lat, lng, radius, limit)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Error: err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, dishes)
@@ -144,54 +184,183 @@ func (s *Server) handleGetDishes(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetWheelCandidates(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	mode := q.Get("mode") // cuisine, dish, restaurant
-	if mode == "" {
-		mode = "restaurant"
-	}
-	cuisine := q.Get("cuisine")
-	dietary := parseList(q.Get("dietary"))
-	lat := parseFloat(q.Get("lat"), 32.7767)
-	lng := parseFloat(q.Get("lng"), -96.7970)
-	radius := parseFloat(q.Get("radius"), 15000)
-	count := parseInt(q.Get("count"), 8)
+	provider := strings.ToLower(strings.TrimSpace(q.Get("provider")))
+	minRating := parseFloat(q.Get("min_rating"), 0.0)
+	minReviews := parseInt(q.Get("min_reviews"), 0)
 
-	// Special case: if mode == cuisine, return cuisine wheel candidates
-	if mode == "cuisine" {
-		cuisines := defaultCuisines
-		if s.cfg.FeatureFlags.CuisineMode == config.CuisineModeDatabase {
-			if dbC, err := s.repo.GetCuisinesFromDB(r.Context()); err == nil && len(dbC) > 0 {
-				cuisines = dbC
+	mode := q.Get("mode")
+	switch models.SpinMode(mode) {
+	case models.SpinModeCuisine, models.SpinModeDish, models.SpinModeRestaurant:
+		// valid
+	default:
+		mode = string(models.SpinModeRestaurant)
+	}
+	cuisine := sanitizeQueryParam(q.Get("cuisine"), 100)
+	dish := sanitizeQueryParam(q.Get("dish"), 100)
+	dietary := parseList(q.Get("dietary"))
+	lat, lng, radius := parseGeoParams(q)
+	count := parseInt(q.Get("count"), models.DefaultCandidateCount)
+	if count < 2 {
+		count = 2
+	} else if count > 100 {
+		count = 100
+	}
+
+	// 1. Direct Google Places Mode
+	if provider == "google" {
+		candidates, cacheStatus, err := s.fetchGooglePlacesWithCache(r.Context(), lat, lng, radius, minRating, minReviews, count)
+		if err != nil || len(candidates) == 0 {
+			// Fallback gracefully to database restaurants when Google Places is unconfigured, errors, or returns zero candidates
+			dbCandidates, dbErr := s.repo.GetWheelCandidates(r.Context(), string(models.SpinModeRestaurant), cuisine, dietary, lat, lng, radius, count, dish)
+			if dbErr == nil && len(dbCandidates) > 0 {
+				w.Header().Set("X-Data-Source", "database-fallback")
+				w.Header().Set("X-Cache", "MISS")
+				if err != nil {
+					w.Header().Set("X-Fallback-Reason", err.Error())
+				}
+				writeJSON(w, http.StatusOK, dbCandidates)
+				return
+			}
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Error: err.Error()})
+				return
 			}
 		}
-		var candidates []models.WheelCandidate
-		for i, c := range cuisines {
-			if i >= count {
-				break
-			}
-			candidates = append(candidates, models.WheelCandidate{
-				ID:       strconv.Itoa(i + 1),
-				Title:    c,
-				Subtitle: "Cuisine Option",
-				Mode:     "cuisine",
-				Rating:   4.8,
-			})
-		}
+		w.Header().Set("X-Data-Source", "google")
+		w.Header().Set("X-Cache", cacheStatus)
 		writeJSON(w, http.StatusOK, candidates)
 		return
 	}
 
-	candidates, err := s.repo.GetWheelCandidates(r.Context(), mode, cuisine, dietary, lat, lng, radius, count)
+	// 2. Special case: if mode == cuisine, return cuisine wheel candidates
+	if mode == string(models.SpinModeCuisine) {
+		if s.cfg.FeatureFlags.CuisineMode == config.CuisineModeDisabled {
+			mode = string(models.SpinModeRestaurant)
+		} else {
+			cuisines := defaultCuisines
+			if s.cfg.FeatureFlags.CuisineMode == config.CuisineModeDatabase {
+				if dbC, err := s.repo.GetCuisinesFromDB(r.Context()); err == nil && len(dbC) > 0 {
+					cuisines = dbC
+				}
+			}
+			// Shuffle cuisines to prevent deterministic alphabetical bias
+			shuffled := make([]string, len(cuisines))
+			copy(shuffled, cuisines)
+			rand.Shuffle(len(shuffled), func(i, j int) {
+				shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+			})
+
+			candidates := []models.WheelCandidate{}
+			for i, c := range shuffled {
+				if i >= count {
+					break
+				}
+				candidates = append(candidates, models.WheelCandidate{
+					ID:       strconv.Itoa(i + 1),
+					Title:    c,
+					Subtitle: "Cuisine Option",
+					Mode:     string(models.SpinModeCuisine),
+					Rating:   4.8,
+				})
+			}
+			w.Header().Set("X-Data-Source", "database")
+			writeJSON(w, http.StatusOK, candidates)
+			return
+		}
+	}
+
+	// 3. Database query
+	candidates, err := s.repo.GetWheelCandidates(r.Context(), mode, cuisine, dietary, lat, lng, radius, count, dish)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Error: err.Error()})
 		return
 	}
+
+	// 4. Auto-fallback check: if 0 candidates returned and local DB has 0 restaurants within 40 miles
+	if len(candidates) == 0 {
+		widerRestaurants, wErr := s.repo.GetRestaurants(r.Context(), "", nil, lat, lng, 64374, 1, "")
+		if wErr == nil && len(widerRestaurants) == 0 {
+			// Outside local coverage (>40 miles from crawled venues): auto-switch to Google Places
+			googleCandidates, cacheStatus, gErr := s.fetchGooglePlacesWithCache(r.Context(), lat, lng, radius, minRating, minReviews, count)
+			if gErr == nil {
+				w.Header().Set("X-Data-Source", "google")
+				w.Header().Set("X-Is-Fallback", "true")
+				w.Header().Set("X-Cache", cacheStatus)
+				writeJSON(w, http.StatusOK, googleCandidates)
+				return
+			}
+		}
+	}
+
+	w.Header().Set("X-Data-Source", "database")
 	writeJSON(w, http.StatusOK, candidates)
+}
+
+func (s *Server) fetchGooglePlacesWithCache(ctx context.Context, lat, lng, radius float64, minRating float64, minReviews int, count int) ([]models.WheelCandidate, string, error) {
+	// 1. Check database cache first (must be covered AND have at least 1 candidate)
+	cached, isCovered, err := s.repo.GetCachedGooglePlaces(ctx, lat, lng, radius, minRating, minReviews, count)
+	if err == nil && isCovered && len(cached) > 0 {
+		return cached, "HIT", nil
+	}
+
+	// 2. Cache MISS: query Google Places API for up to 100 places to populate spatial cache
+	candidates, err := s.googleClient.SearchNearbyRestaurants(ctx, lat, lng, radius, minRating, minReviews, 100)
+	if err != nil {
+		if len(cached) > 0 {
+			return cached, "HIT_FALLBACK", nil
+		}
+		return nil, "MISS", err
+	}
+
+	// 3. Asynchronously persist scan and all retrieved venues to PostgreSQL
+	candidatesToSave := make([]models.WheelCandidate, len(candidates))
+	copy(candidatesToSave, candidates)
+	go func() {
+		saveCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = s.repo.SaveGooglePlacesScan(saveCtx, lat, lng, radius, candidatesToSave)
+	}()
+
+	// 4. Randomize candidates so each spin serves non-deterministic slice
+	shuffled := make([]models.WheelCandidate, len(candidates))
+	copy(shuffled, candidates)
+	rand.Shuffle(len(shuffled), func(i, j int) {
+		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+	})
+
+	if count > 0 && len(shuffled) > count {
+		return shuffled[:count], "MISS", nil
+	}
+
+	return shuffled, "MISS", nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(data)
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, models.ErrorResponse{Error: message})
+}
+
+func parseGeoParams(q url.Values) (lat, lng, radius float64) {
+	lat = parseFloat(q.Get("lat"), models.DefaultLatitude)
+	if lat < -90 || lat > 90 {
+		lat = models.DefaultLatitude
+	}
+	lng = parseFloat(q.Get("lng"), models.DefaultLongitude)
+	if lng < -180 || lng > 180 {
+		lng = models.DefaultLongitude
+	}
+	radius = parseFloat(q.Get("radius"), models.DefaultRadiusMeters)
+	if radius < 100 {
+		radius = 100
+	} else if radius > 64374 {
+		radius = 64374
+	}
+	return lat, lng, radius
 }
 
 func parseFloat(val string, def float64) float64 {
@@ -221,3 +390,90 @@ func parseList(val string) []string {
 	}
 	return result
 }
+
+func sanitizeQueryParam(val string, maxLen int) string {
+	trimmed := strings.TrimSpace(val)
+	if len(trimmed) > maxLen {
+		trimmed = trimmed[:maxLen]
+	}
+	return trimmed
+}
+
+func (s *Server) handlePostTelemetry(w http.ResponseWriter, r *http.Request) {
+	// Guard against denial of service via oversized body (limit to 1MB)
+	r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
+
+	var req models.TelemetryReport
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Error: "Invalid JSON telemetry payload"})
+		return
+	}
+
+	if req.ID == "" {
+		req.ID = fmt.Sprintf("rpt_%d", time.Now().UnixNano())
+	}
+	if req.ReceivedAt == "" {
+		req.ReceivedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	if req.Logs == nil {
+		req.Logs = []models.LogEntry{}
+	}
+	req.LogCount = len(req.Logs)
+
+	if err := s.repo.StoreTelemetry(r.Context(), req); err != nil {
+		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Error: "Failed to store telemetry: " + err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, models.TelemetryResponse{
+		Status:        "received",
+		ReportID:      req.ID,
+		EntriesStored: req.LogCount,
+		ReceivedAt:    req.ReceivedAt,
+	})
+}
+
+func (s *Server) handleGetTelemetry(w http.ResponseWriter, r *http.Request) {
+	limit := parseInt(r.URL.Query().Get("limit"), 20)
+	if limit < 1 {
+		limit = 1
+	} else if limit > 100 {
+		limit = 100
+	}
+
+	reports, err := s.repo.GetTelemetry(r.Context(), limit)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Error: err.Error()})
+		return
+	}
+	if reports == nil {
+		reports = []models.TelemetryReport{}
+	}
+
+	writeJSON(w, http.StatusOK, models.TelemetryListResponse{
+		Total:   len(reports),
+		Reports: reports,
+	})
+}
+
+func (s *Server) handleGetTelemetryByID(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Error: "Missing telemetry ID"})
+		return
+	}
+
+	report, err := s.repo.GetTelemetryByID(r.Context(), id)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, models.ErrorResponse{Error: err.Error()})
+		return
+	}
+	if report == nil {
+		writeJSON(w, http.StatusNotFound, models.ErrorResponse{Error: "Telemetry report not found"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, report)
+}
+
+
