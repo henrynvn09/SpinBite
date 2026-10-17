@@ -14,10 +14,12 @@ from typing import Dict, Any, Optional, Tuple
 
 sys.path.insert(0, '/Users/henry/crawl-menu/src')
 from crawl_menu.extraction.hygiene import DishHygieneValidator
+from pathlib import Path
 
-INPUT_CSV = '/Users/henry/Downloads/SpinBite/data/dishes_from_db.csv'
-OUTPUT_JSONL = '/Users/henry/Downloads/SpinBite/data/cleaned_dishes_all.jsonl'
-OUTPUT_CSV = '/Users/henry/Downloads/SpinBite/data/cleaned_dishes_all.csv'
+REPO_ROOT = Path(__file__).resolve().parents[1]
+INPUT_CSV = str(REPO_ROOT / 'data' / 'dishes_from_db.csv')
+OUTPUT_JSONL = str(REPO_ROOT / 'data' / 'cleaned_dishes_all.jsonl')
+OUTPUT_CSV = str(REPO_ROOT / 'data' / 'cleaned_dishes_all.csv')
 BATCH_SIZE = 200
 
 # Extra compiled patterns

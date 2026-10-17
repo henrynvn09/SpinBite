@@ -15,9 +15,11 @@ import psycopg2
 
 DB_URL = os.environ.get(
     "DATABASE_URL",
-    "postgresql://crawl:crawl_password@localhost:5433/crawl_menu"
+    "postgresql://crawl:crawl_password@localhost:5433/crawl_menu",
 )
-CLEANED_JSONL = "/Users/henry/Downloads/SpinBite/data/cleaned_dishes_all.jsonl"
+from pathlib import Path
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CLEANED_JSONL = str(REPO_ROOT / "data" / "cleaned_dishes_all.jsonl")
 
 def run_bulk_update():
     if not os.path.exists(CLEANED_JSONL):

@@ -8,8 +8,8 @@ import os
 import sys
 from pathlib import Path
 import psycopg
-
-JSONL_PATH = Path("/Users/henry/Downloads/SpinBite/data/llm_hygiene_records.jsonl")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+JSONL_PATH = REPO_ROOT / "data" / "llm_hygiene_records.jsonl"
 
 def get_processed_ids() -> set:
     if not JSONL_PATH.exists():
