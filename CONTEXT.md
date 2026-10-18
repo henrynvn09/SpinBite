@@ -49,7 +49,7 @@ User-level global settings (e.g., Halal, Vegan, Vegetarian) that automatically f
 _Avoid_: Filter tag, allergy
 
 **Mobile Web Client**:
-A dedicated lightweight browser-based interface hosted under the `/henry` route for mobile devices.
+A dedicated lightweight browser-based interface hosted under the `henry` subdomain for mobile devices.
 _Avoid_: Website, web page, portal
 
 **Access Passphrase**:
@@ -57,8 +57,8 @@ A 256-character pre-shared secret string required to establish an authenticated 
 _Avoid_: Password, pin, credentials
 
 **Client Session**:
-A persistent authenticated state stored via an HTTP-only secure cookie on the user device.
-_Avoid_: LocalStorage token, browser login
+A persistent authenticated state where the Access Passphrase is auto-remembered in browser local storage and validated via an HTTP session cookie on the server.
+_Avoid_: Browser login, user account
 
 **Auth Rate Limiter**:
 A strict rate limiter that limits failed passphrase verification attempts per client IP.
