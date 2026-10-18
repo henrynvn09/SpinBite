@@ -4,12 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
+	"github.com/henrynvn09/spinbite/backend/internal/db"
 	"github.com/henrynvn09/spinbite/backend/internal/models"
 )
 
@@ -154,21 +153,9 @@ func (c *HTTPGooglePlacesClient) SearchNearbyRestaurants(ctx context.Context, la
 				lngVal = lng
 			}
 
-			queryText := p.Name
-			if p.Vicinity != "" && !strings.Contains(strings.ToLower(p.Vicinity), strings.ToLower(p.Name)) {
-				queryText = fmt.Sprintf("%s, %s", p.Name, p.Vicinity)
-			} else if p.Vicinity != "" {
-				queryText = p.Vicinity
-			}
-			var mapURL string
-			if strings.HasPrefix(p.PlaceID, "ChIJ") {
-				mapURL = fmt.Sprintf("https://www.google.com/maps/search/?api=1&query=%s&query_place_id=%s", url.QueryEscape(p.Name), url.QueryEscape(p.PlaceID))
-			} else {
-				mapURL = fmt.Sprintf("https://www.google.com/maps/search/?api=1&query=%s", url.QueryEscape(queryText))
-			}
-
-			roundLat := math.Round(latVal*100000) / 100000
-			roundLng := math.Round(lngVal*100000) / 100000
+			mapURL := db.BuildMapURL(p.Name, p.Vicinity, p.PlaceID, latVal, lngVal)
+			roundLat := db.RoundCoord(latVal)
+			roundLng := db.RoundCoord(lngVal)
 
 			candidates = append(candidates, models.WheelCandidate{
 				ID:          "gp_" + p.PlaceID,

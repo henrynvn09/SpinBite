@@ -129,8 +129,8 @@ class LogService extends ChangeNotifier {
     info('TELEMETRY', 'Diagnostic report generated with ${_buffer.length} logs.');
     final payload = {
       'timestamp': DateTime.now().toIso8601String(),
-      'userFeedback': userFeedback ?? 'Reported via shake gesture',
-      'logCount': _buffer.length,
+      'user_feedback': userFeedback ?? 'Reported via shake gesture',
+      'log_count': _buffer.length,
       'logs': _buffer.map((e) => e.toJson()).toList(),
     };
 

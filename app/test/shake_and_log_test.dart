@@ -6,6 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:app/main.dart';
+import 'package:app/providers/wheel_provider.dart';
+import 'package:app/services/log_service.dart';
+import 'package:app/services/shake_detector.dart';
+import 'package:app/widgets/dietary_settings_sheet.dart';
+import 'package:app/widgets/report_problem_modal.dart';
 import 'mocks/mock_api_client.dart';
 
 void main() {
@@ -74,7 +79,7 @@ void main() {
       final result = await service.sendLogs(userFeedback: 'Test error report');
       expect(result['success'], true);
       expect(result['entriesCount'], greaterThanOrEqualTo(1));
-      expect(result['payload']['userFeedback'], 'Test error report');
+      expect(result['payload']['user_feedback'], 'Test error report');
     });
 
     test('sendLogs() triggers telemetry dispatcher and records report ID', () async {
@@ -96,7 +101,7 @@ void main() {
       expect(result['success'], true);
       expect(result['reportId'], 'rpt_unit_test_999');
       expect(receivedPayload, isNotNull);
-      expect(receivedPayload!['userFeedback'], 'Feedback message');
+      expect(receivedPayload!['user_feedback'], 'Feedback message');
 
       service.setTelemetryDispatcher(null);
     });

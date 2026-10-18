@@ -62,10 +62,24 @@ func TestBuildMapURL(t *testing.T) {
 	}
 
 	// 3. Fallback when place ID is sample/custom (omits coordinates from URL)
-	u3 := buildMapURL("The Local Kitchen", "101 Main St", "sample_1", 37.7749, -122.4194)
+	u3 := BuildMapURL("The Local Kitchen", "101 Main St", "sample_1", 37.7749, -122.4194)
 	expected3 := "https://www.google.com/maps/search/?api=1&query=The+Local+Kitchen%2C+101+Main+St"
 	if u3 != expected3 {
 		t.Errorf("got %q, want %q", u3, expected3)
+	}
+
+	// 4. Custom place ID with no name, address, or coordinates -> returns empty string
+	u4 := BuildMapURL("", "", "custom_empty", 0, 0)
+	if u4 != "" {
+		t.Errorf("got %q, want empty string", u4)
+	}
+}
+
+func TestRoundCoord(t *testing.T) {
+	got := RoundCoord(32.7766666)
+	expected := 32.77667
+	if got != expected {
+		t.Errorf("got %f, want %f", got, expected)
 	}
 }
 

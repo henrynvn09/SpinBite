@@ -17,8 +17,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func roundCoord(val float64) float64 {
+func RoundCoord(val float64) float64 {
 	return math.Round(val*100000) / 100000
+}
+
+func roundCoord(val float64) float64 {
+	return RoundCoord(val)
 }
 
 type Repository interface {
@@ -149,7 +153,7 @@ func (r *PostgresRepository) GetCuisinesFromDB(ctx context.Context) ([]string, e
 
 var hexPairRegex = regexp.MustCompile(`^0x[0-9a-fA-F]+:0x[0-9a-fA-F]+$`)
 
-func buildMapURL(name, address, placeID string, lat, lng float64) string {
+func BuildMapURL(name, address, placeID string, lat, lng float64) string {
 	cleanName := strings.TrimSpace(name)
 	cleanAddress := strings.TrimSpace(address)
 	cleanPlaceID := strings.TrimSpace(placeID)
@@ -197,7 +201,15 @@ func buildMapURL(name, address, placeID string, lat, lng float64) string {
 		queryText = fmt.Sprintf("%.5f,%.5f", roundCoord(lat), roundCoord(lng))
 	}
 
+	if strings.TrimSpace(queryText) == "" {
+		return ""
+	}
+
 	return fmt.Sprintf("https://www.google.com/maps/search/?api=1&query=%s", url.QueryEscape(queryText))
+}
+
+func buildMapURL(name, address, placeID string, lat, lng float64) string {
+	return BuildMapURL(name, address, placeID, lat, lng)
 }
 
 func (r *PostgresRepository) GetRestaurants(ctx context.Context, cuisine string, dietary []string, lat, lng, radiusMeters float64, limit int, dish ...string) ([]models.Restaurant, error) {
@@ -670,8 +682,8 @@ func (r *PostgresRepository) GetCachedGooglePlaces(ctx context.Context, lat, lng
 			ST_X(location::geometry) as lng
 		FROM google_places_cache
 		WHERE ST_DWithin(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
-		  AND rating >= $4
-		  AND review_count >= $5
+		  AND COALESCE(rating, 4.5) >= $4
+		  AND COALESCE(review_count, 0) >= $5
 		ORDER BY RANDOM()
 		LIMIT $6;
 	`
@@ -743,11 +755,13 @@ func (r *PostgresRepository) SaveGooglePlacesScan(ctx context.Context, lat, lng,
 	var ratings, lngs, lats []float64
 	var reviewCounts, priceLevels []int
 
+	seenPlaceIDs := make(map[string]bool)
 	for _, c := range candidates {
 		cleanPlaceID := strings.TrimPrefix(c.ID, "gp_")
-		if cleanPlaceID == "" {
+		if cleanPlaceID == "" || seenPlaceIDs[cleanPlaceID] {
 			continue
 		}
+		seenPlaceIDs[cleanPlaceID] = true
 		cLat := lat
 		cLng := lng
 		if c.Latitude != nil && c.Longitude != nil && (*c.Latitude != 0 || *c.Longitude != 0) {

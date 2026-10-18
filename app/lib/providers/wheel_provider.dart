@@ -856,7 +856,7 @@ class WheelNotifier extends Notifier<WheelState> {
     if (state.isSpinning || state.candidates.length <= 2) return false;
     final updatedExcluded = Set<String>.from(state.excludedCandidateIds)..add(candidateId);
     final pool = state.effectiveCandidatePool;
-    final remaining = pool.where((c) => !updatedExcluded.contains(c.id)).toList();
+    final remaining = state.candidates.where((c) => c.id != candidateId).toList();
     state = state.copyWith(
       candidatePool: pool,
       excludedCandidateIds: updatedExcluded,

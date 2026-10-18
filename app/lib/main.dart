@@ -9,17 +9,6 @@ import 'package:app/services/log_service.dart';
 import 'package:app/services/sound_service.dart';
 
 import 'package:app/providers/theme_provider.dart';
-
-export 'package:app/config/app_config.dart';
-export 'package:app/providers/theme_provider.dart';
-export 'package:app/providers/wheel_provider.dart';
-export 'package:app/screens/home_screen.dart';
-export 'package:app/services/api_client.dart';
-export 'package:app/services/log_service.dart';
-export 'package:app/services/shake_detector.dart';
-export 'package:app/services/sound_service.dart';
-export 'package:app/widgets/dietary_settings_sheet.dart';
-export 'package:app/widgets/report_problem_modal.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   AppConfig.validate();

@@ -48,3 +48,19 @@ _Avoid_: Favorite, starred
 User-level global settings (e.g., Halal, Vegan, Vegetarian) that automatically filter out non-qualifying dishes or restaurants.
 _Avoid_: Filter tag, allergy
 
+**Mobile Web Client**:
+A dedicated lightweight browser-based interface hosted under the `/henry` route for mobile devices.
+_Avoid_: Website, web page, portal
+
+**Access Passphrase**:
+A 256-character pre-shared secret string required to establish an authenticated session.
+_Avoid_: Password, pin, credentials
+
+**Client Session**:
+A persistent authenticated state stored via an HTTP-only secure cookie on the user device.
+_Avoid_: LocalStorage token, browser login
+
+**Auth Rate Limiter**:
+A strict rate limiter that limits failed passphrase verification attempts per client IP.
+_Avoid_: Firewall, IP blocker, traffic limiter
+

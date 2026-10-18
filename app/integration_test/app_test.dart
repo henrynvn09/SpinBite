@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/main.dart';
+import 'package:app/providers/wheel_provider.dart';
 import 'package:app/widgets/spinning_wheel.dart';
 import 'package:app/widgets/winner_modal.dart';
 import '../test/mocks/mock_api_client.dart';

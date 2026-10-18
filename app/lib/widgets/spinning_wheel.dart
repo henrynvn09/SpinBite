@@ -232,6 +232,7 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
   @override
   void dispose() {
     SoundService.instance.stopRolling();
+    SoundService.instance.stopCharge();
     _controller.dispose();
     _pointerController.dispose();
     _haloController.dispose();

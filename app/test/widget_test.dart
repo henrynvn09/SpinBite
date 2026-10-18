@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:app/main.dart';
+import 'package:app/providers/wheel_provider.dart';
 import 'package:app/models/wheel_candidate.dart';
 import 'package:app/widgets/spinning_wheel.dart';
 import 'package:app/widgets/winner_modal.dart';

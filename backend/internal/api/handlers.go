@@ -405,9 +405,6 @@ func sanitizeQueryParam(val string, maxLen int) string {
 }
 
 func (s *Server) handlePostTelemetry(w http.ResponseWriter, r *http.Request) {
-	// Guard against denial of service via oversized body (limit to 1MB)
-	r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
-
 	var req models.TelemetryReport
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, models.ErrorResponse{Error: "Invalid JSON telemetry payload"})
