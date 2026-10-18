@@ -273,22 +273,20 @@ func TestGooglePlacesCacheMissAndSave(t *testing.T) {
 	}
 
 	// Verify async persistence ran
-	importTime := func() {
-		// give background goroutine up to 200ms to persist
-		for i := 0; i < 20; i++ {
-			if len(repo.SavedScans) > 0 {
-				break
-			}
-			<-time.After(10 * time.Millisecond)
+	var savedScans []db.MockScanRecord
+	for i := 0; i < 20; i++ {
+		savedScans = repo.GetSavedScans()
+		if len(savedScans) > 0 {
+			break
 		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	importTime()
 
-	if len(repo.SavedScans) != 1 {
-		t.Fatalf("expected 1 scan saved to database, got %d", len(repo.SavedScans))
+	if len(savedScans) != 1 {
+		t.Fatalf("expected 1 scan saved to database, got %d", len(savedScans))
 	}
-	if len(repo.SavedScans[0].Candidates) != 1 || repo.SavedScans[0].Candidates[0].ID != "gp_fresh_1" {
-		t.Fatalf("expected saved candidate gp_fresh_1, got %+v", repo.SavedScans[0].Candidates)
+	if len(savedScans[0].Candidates) != 1 || savedScans[0].Candidates[0].ID != "gp_fresh_1" {
+		t.Fatalf("expected saved candidate gp_fresh_1, got %+v", savedScans[0].Candidates)
 	}
 }
 

@@ -128,15 +128,15 @@ func TestRequireAdminKeyMiddleware(t *testing.T) {
 		t.Errorf("expected 200 on valid Bearer token, got %d", recValidBearer.Code)
 	}
 
-	// 5. Unconfigured key (empty) -> always allowed
+	// 5. Unconfigured key (empty) -> 401 unauthorized
 	emptyHandler := RequireAdminKey("")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	recEmpty := httptest.NewRecorder()
 	reqEmpty := httptest.NewRequest("GET", "/admin", nil)
 	emptyHandler.ServeHTTP(recEmpty, reqEmpty)
-	if recEmpty.Code != http.StatusOK {
-		t.Errorf("expected 200 when admin key is unconfigured, got %d", recEmpty.Code)
+	if recEmpty.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 when admin key is unconfigured, got %d", recEmpty.Code)
 	}
 }
 

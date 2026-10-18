@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/subtle"
 	"net"
 	"net/http"
 	"strings"
@@ -136,18 +137,6 @@ func (rl *RateLimiter) Middleware() func(http.Handler) http.Handler {
 }
 
 func extractIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.Split(xff, ",")
-		if len(parts) > 0 {
-			ip := strings.TrimSpace(parts[0])
-			if ip != "" {
-				return ip
-			}
-		}
-	}
-	if xrip := r.Header.Get("X-Real-IP"); xrip != "" {
-		return strings.TrimSpace(xrip)
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err == nil {
 		return host
@@ -160,7 +149,7 @@ func RequireAdminKey(configuredKey string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if configuredKey == "" {
-				next.ServeHTTP(w, r)
+				writeError(w, http.StatusUnauthorized, "admin api key not configured")
 				return
 			}
 
@@ -172,7 +161,7 @@ func RequireAdminKey(configuredKey string) func(http.Handler) http.Handler {
 				}
 			}
 
-			if key == "" || key != configuredKey {
+			if key == "" || subtle.ConstantTimeCompare([]byte(key), []byte(configuredKey)) != 1 {
 				writeError(w, http.StatusUnauthorized, "unauthorized")
 				return
 			}

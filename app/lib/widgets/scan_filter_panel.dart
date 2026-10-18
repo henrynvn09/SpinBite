@@ -959,30 +959,7 @@ class _ScanFilterPanelState extends State<ScanFilterPanel> {
     );
   }
 
-  static const Map<String, String> _cuisineEmojis = {
-    'vietnamese': '🍜',
-    'mexican': '🌮',
-    'italian': '🍕',
-    'japanese': '🍣',
-    'thai': '🍲',
-    'american': '🍔',
-    'bbq': '🍖',
-    'indian': '🍛',
-    'korean': '🥘',
-    'mediterranean': '🧆',
-    'chinese': '🥡',
-    'greek': '🥗',
-    'french': '🥐',
-  };
-
-  String _getEmoji(String cuisine) {
-    for (final entry in _cuisineEmojis.entries) {
-      if (cuisine.toLowerCase().contains(entry.key)) {
-        return entry.value;
-      }
-    }
-    return '🍽️';
-  }
+  String _getEmoji(String cuisine) => getCuisineEmoji(cuisine);
 
   Widget _buildSliderTheme({required BuildContext context, required Widget child}) {
     return SliderTheme(

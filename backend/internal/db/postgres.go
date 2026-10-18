@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"math/rand"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/henrynvn09/spinbite/backend/internal/models"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -97,6 +99,20 @@ func (r *PostgresRepository) EnsureSchema(ctx context.Context) error {
 
 		CREATE INDEX IF NOT EXISTS idx_google_places_scans_location
 			ON google_places_scans USING GIST (location);
+
+		CREATE TABLE IF NOT EXISTS telemetry_reports (
+			id VARCHAR(64) PRIMARY KEY,
+			device_id VARCHAR(255),
+			app_version VARCHAR(64),
+			user_feedback TEXT,
+			timestamp TIMESTAMPTZ,
+			log_count INTEGER DEFAULT 0,
+			logs JSONB DEFAULT '[]'::jsonb,
+			received_at TIMESTAMPTZ DEFAULT NOW()
+		);
+
+		CREATE INDEX IF NOT EXISTS idx_telemetry_reports_received_at
+			ON telemetry_reports (received_at DESC);
 	`
 	_, err := r.pool.Exec(ctx, query)
 	return err
@@ -155,7 +171,14 @@ func buildMapURL(name, address, placeID string, lat, lng float64) string {
 
 	// 2. Direct Place URL for standard Google Places API Place IDs (ChIJ...)
 	if strings.HasPrefix(cleanPlaceID, "ChIJ") {
-		return fmt.Sprintf("https://www.google.com/maps/place/?q=place_id:%s", url.QueryEscape(cleanPlaceID))
+		query := cleanName
+		if query == "" {
+			query = cleanAddress
+		}
+		if query == "" {
+			query = "Restaurant"
+		}
+		return fmt.Sprintf("https://www.google.com/maps/search/?api=1&query=%s&query_place_id=%s", url.QueryEscape(query), url.QueryEscape(cleanPlaceID))
 	}
 
 	// 3. Fallback for custom or sample place IDs (e.g. clean address or name query)
@@ -200,7 +223,7 @@ func (r *PostgresRepository) GetRestaurants(ctx context.Context, cuisine string,
 		cleanedDish := strings.ReplaceAll(dish[0], "%", "\\%")
 		cleanedDish = strings.ReplaceAll(cleanedDish, "_", "\\_")
 		args = append(args, "%"+cleanedDish+"%")
-		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM menus m JOIN dishes d ON d.menu_id = m.id WHERE m.restaurant_id = r.id AND m.is_current = true AND (d.name ILIKE $%d OR d.canonical_dish ILIKE $%d))", len(args), len(args)))
+		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM menus m JOIN dishes d ON d.menu_id = m.id WHERE m.restaurant_id = r.id AND m.is_current = true AND (d.is_quarantined = false OR d.is_quarantined IS NULL) AND (d.name ILIKE $%d OR d.canonical_dish ILIKE $%d))", len(args), len(args)))
 	}
 	for _, diet := range dietary {
 		upper := strings.ToUpper(strings.TrimSpace(diet))
@@ -308,15 +331,21 @@ func (r *PostgresRepository) GetDishes(ctx context.Context, cuisine string, diet
 
 	for _, diet := range dietary {
 		upper := strings.ToUpper(strings.TrimSpace(diet))
+		var flagType string
+		var venueCol string
 		switch models.DietaryFlag(upper) {
 		case models.DietaryHalal:
-			dishConditions = append(dishConditions, "(EXISTS (SELECT 1 FROM dietary_flags df WHERE df.dish_id = d.id AND df.flag_type = 'HALAL') OR tr.is_halal = true)")
+			flagType, venueCol = "HALAL", "r.is_halal"
 		case models.DietaryVegan:
-			dishConditions = append(dishConditions, "(EXISTS (SELECT 1 FROM dietary_flags df WHERE df.dish_id = d.id AND df.flag_type = 'VEGAN') OR tr.is_vegan = true)")
+			flagType, venueCol = "VEGAN", "r.is_vegan"
 		case models.DietaryVegetarian:
-			dishConditions = append(dishConditions, "(EXISTS (SELECT 1 FROM dietary_flags df WHERE df.dish_id = d.id AND df.flag_type = 'VEGETARIAN') OR tr.is_vegetarian = true)")
+			flagType, venueCol = "VEGETARIAN", "r.is_vegetarian"
 		case models.DietaryGlutenFree:
-			dishConditions = append(dishConditions, "(EXISTS (SELECT 1 FROM dietary_flags df WHERE df.dish_id = d.id AND df.flag_type = 'GLUTEN_FREE') OR tr.is_gluten_free = true)")
+			flagType, venueCol = "GLUTEN_FREE", "r.is_gluten_free"
+		}
+		if flagType != "" {
+			restConditions = append(restConditions, fmt.Sprintf("(%s = true OR EXISTS (SELECT 1 FROM menus m_d JOIN dishes d_d ON d_d.menu_id = m_d.id JOIN dietary_flags df_d ON df_d.dish_id = d_d.id WHERE m_d.restaurant_id = r.id AND m_d.is_current = true AND (d_d.is_quarantined = false OR d_d.is_quarantined IS NULL) AND df_d.flag_type = '%s'))", venueCol, flagType))
+			dishConditions = append(dishConditions, fmt.Sprintf("(EXISTS (SELECT 1 FROM dietary_flags df WHERE df.dish_id = d.id AND df.flag_type = '%s') OR tr.%s = true)", flagType, strings.TrimPrefix(venueCol, "r.")))
 		}
 	}
 	args = append(args, limit)
@@ -495,18 +524,72 @@ func (r *PostgresRepository) GetWheelCandidates(ctx context.Context, mode string
 
 func (r *PostgresRepository) StoreTelemetry(ctx context.Context, report models.TelemetryReport) error {
 	r.telemetryMu.Lock()
-	defer r.telemetryMu.Unlock()
 	if len(r.telemetry) >= 100 {
 		r.telemetry = r.telemetry[1:]
 	}
 	r.telemetry = append(r.telemetry, report)
+	r.telemetryMu.Unlock()
+
+	if r.pool == nil {
+		return nil
+	}
+
+	logsJSON, err := json.Marshal(report.Logs)
+	if err != nil {
+		logsJSON = []byte("[]")
+	}
+
+	var ts any = nil
+	if report.Timestamp != "" {
+		if parsed, err := time.Parse(time.RFC3339, report.Timestamp); err == nil {
+			ts = parsed
+		}
+	}
+
+	query := `
+		INSERT INTO telemetry_reports (id, device_id, app_version, user_feedback, timestamp, log_count, logs, received_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+		ON CONFLICT (id) DO NOTHING;
+	`
+	_, _ = r.pool.Exec(ctx, query, report.ID, report.DeviceID, report.AppVersion, report.UserFeedback, ts, report.LogCount, logsJSON)
 	return nil
 }
 
 func (r *PostgresRepository) GetTelemetry(ctx context.Context, limit int) ([]models.TelemetryReport, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if r.pool != nil {
+		query := `
+			SELECT id, COALESCE(device_id, ''), COALESCE(app_version, ''), COALESCE(user_feedback, ''),
+			       COALESCE(to_char(timestamp, 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''),
+			       log_count, logs,
+			       to_char(received_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+			FROM telemetry_reports
+			ORDER BY received_at DESC
+			LIMIT $1;
+		`
+		rows, err := r.pool.Query(ctx, query, limit)
+		if err == nil {
+			defer rows.Close()
+			var reports []models.TelemetryReport
+			for rows.Next() {
+				var rep models.TelemetryReport
+				var logsRaw []byte
+				if err := rows.Scan(&rep.ID, &rep.DeviceID, &rep.AppVersion, &rep.UserFeedback, &rep.Timestamp, &rep.LogCount, &logsRaw, &rep.ReceivedAt); err == nil {
+					_ = json.Unmarshal(logsRaw, &rep.Logs)
+					reports = append(reports, rep)
+				}
+			}
+			if len(reports) > 0 || rows.Err() == nil {
+				return reports, nil
+			}
+		}
+	}
+
 	r.telemetryMu.RLock()
 	defer r.telemetryMu.RUnlock()
-	if limit <= 0 || limit > len(r.telemetry) {
+	if limit > len(r.telemetry) {
 		limit = len(r.telemetry)
 	}
 	result := make([]models.TelemetryReport, 0, limit)
@@ -517,6 +600,24 @@ func (r *PostgresRepository) GetTelemetry(ctx context.Context, limit int) ([]mod
 }
 
 func (r *PostgresRepository) GetTelemetryByID(ctx context.Context, id string) (*models.TelemetryReport, error) {
+	if r.pool != nil {
+		query := `
+			SELECT id, COALESCE(device_id, ''), COALESCE(app_version, ''), COALESCE(user_feedback, ''),
+			       COALESCE(to_char(timestamp, 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''),
+			       log_count, logs,
+			       to_char(received_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+			FROM telemetry_reports
+			WHERE id = $1;
+		`
+		var rep models.TelemetryReport
+		var logsRaw []byte
+		err := r.pool.QueryRow(ctx, query, id).Scan(&rep.ID, &rep.DeviceID, &rep.AppVersion, &rep.UserFeedback, &rep.Timestamp, &rep.LogCount, &logsRaw, &rep.ReceivedAt)
+		if err == nil {
+			_ = json.Unmarshal(logsRaw, &rep.Logs)
+			return &rep, nil
+		}
+	}
+
 	r.telemetryMu.RLock()
 	defer r.telemetryMu.RUnlock()
 	for _, report := range r.telemetry {
@@ -549,8 +650,7 @@ func (r *PostgresRepository) GetCachedGooglePlaces(ctx context.Context, lat, lng
 	coverageQuery := `
 		SELECT 1 FROM google_places_scans
 		WHERE scanned_at > NOW() - INTERVAL '365 days'
-		  AND ST_DWithin(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, radius_meters)
-		  AND radius_meters >= $3 * 0.8
+		  AND ST_Distance(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) + $3 <= radius_meters
 		LIMIT 1;
 	`
 	var exists int
@@ -639,18 +739,10 @@ func (r *PostgresRepository) SaveGooglePlacesScan(ctx context.Context, lat, lng,
 		return err
 	}
 
-	placeUpsert := `
-		INSERT INTO google_places_cache (place_id, name, address, rating, review_count, price_level, location, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, ST_SetSRID(ST_MakePoint($7, $8), 4326)::geography, NOW())
-		ON CONFLICT (place_id) DO UPDATE SET
-			name = EXCLUDED.name,
-			address = EXCLUDED.address,
-			rating = EXCLUDED.rating,
-			review_count = EXCLUDED.review_count,
-			price_level = EXCLUDED.price_level,
-			location = EXCLUDED.location,
-			updated_at = NOW();
-	`
+	var placeIDs, names, addresses []string
+	var ratings, lngs, lats []float64
+	var reviewCounts, priceLevels []int
+
 	for _, c := range candidates {
 		cleanPlaceID := strings.TrimPrefix(c.ID, "gp_")
 		if cleanPlaceID == "" {
@@ -671,10 +763,40 @@ func (r *PostgresRepository) SaveGooglePlacesScan(ctx context.Context, lat, lng,
 				priceLevel = 4
 			}
 		}
-		_, _ = r.pool.Exec(ctx, placeUpsert, cleanPlaceID, c.Title, c.Subtitle, c.Rating, c.ReviewCount, priceLevel, cLng, cLat)
+
+		placeIDs = append(placeIDs, cleanPlaceID)
+		names = append(names, c.Title)
+		addresses = append(addresses, c.Subtitle)
+		ratings = append(ratings, c.Rating)
+		reviewCounts = append(reviewCounts, c.ReviewCount)
+		priceLevels = append(priceLevels, priceLevel)
+		lngs = append(lngs, cLng)
+		lats = append(lats, cLat)
 	}
 
-	return nil
+	if len(placeIDs) == 0 {
+		return nil
+	}
+
+	batchUpsert := `
+		INSERT INTO google_places_cache (place_id, name, address, rating, review_count, price_level, location, updated_at)
+		SELECT
+			u.place_id, u.name, u.address, u.rating, u.review_count, u.price_level,
+			ST_SetSRID(ST_MakePoint(u.lng, u.lat), 4326)::geography,
+			NOW()
+		FROM UNNEST($1::text[], $2::text[], $3::text[], $4::float8[], $5::int[], $6::int[], $7::float8[], $8::float8[])
+		AS u(place_id, name, address, rating, review_count, price_level, lng, lat)
+		ON CONFLICT (place_id) DO UPDATE SET
+			name = EXCLUDED.name,
+			address = EXCLUDED.address,
+			rating = EXCLUDED.rating,
+			review_count = EXCLUDED.review_count,
+			price_level = EXCLUDED.price_level,
+			location = EXCLUDED.location,
+			updated_at = NOW();
+	`
+	_, err := r.pool.Exec(ctx, batchUpsert, placeIDs, names, addresses, ratings, reviewCounts, priceLevels, lngs, lats)
+	return err
 }
 
 

@@ -20,3 +20,29 @@ enum SpinMode {
     }
   }
 }
+
+const Map<String, String> defaultCuisineEmojis = {
+  'vietnamese': '🍜',
+  'mexican': '🌮',
+  'italian': '🍕',
+  'japanese': '🍣',
+  'thai': '🍲',
+  'american': '🍔',
+  'bbq': '🍖',
+  'indian': '🍛',
+  'korean': '🥘',
+  'mediterranean': '🧆',
+  'chinese': '🥡',
+  'greek': '🥗',
+  'french': '🥐',
+};
+
+String getCuisineEmoji(String cuisine) {
+  final lower = cuisine.toLowerCase();
+  for (final entry in defaultCuisineEmojis.entries) {
+    if (lower.contains(entry.key)) {
+      return entry.value;
+    }
+  }
+  return '🍽️';
+}

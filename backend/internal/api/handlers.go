@@ -255,8 +255,9 @@ func (s *Server) handleGetWheelCandidates(w http.ResponseWriter, r *http.Request
 				if i >= count {
 					break
 				}
+				cuisineID := "cuisine_" + strings.ToLower(strings.ReplaceAll(c, " ", "_"))
 				candidates = append(candidates, models.WheelCandidate{
-					ID:       strconv.Itoa(i + 1),
+					ID:       cuisineID,
 					Title:    c,
 					Subtitle: "Cuisine Option",
 					Mode:     string(models.SpinModeCuisine),
@@ -303,8 +304,12 @@ func (s *Server) fetchGooglePlacesWithCache(ctx context.Context, lat, lng, radiu
 		return cached, "HIT", nil
 	}
 
-	// 2. Cache MISS: query Google Places API for up to 100 places to populate spatial cache
-	candidates, err := s.googleClient.SearchNearbyRestaurants(ctx, lat, lng, radius, minRating, minReviews, 100)
+	// 2. Cache MISS: query Google Places API for immediate candidates (up to 20 on page 1)
+	fetchCount := count * 2
+	if fetchCount < 20 {
+		fetchCount = 20
+	}
+	candidates, err := s.googleClient.SearchNearbyRestaurants(ctx, lat, lng, radius, minRating, minReviews, fetchCount)
 	if err != nil {
 		if len(cached) > 0 {
 			return cached, "HIT_FALLBACK", nil
@@ -316,7 +321,7 @@ func (s *Server) fetchGooglePlacesWithCache(ctx context.Context, lat, lng, radiu
 	candidatesToSave := make([]models.WheelCandidate, len(candidates))
 	copy(candidatesToSave, candidates)
 	go func() {
-		saveCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		saveCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		_ = s.repo.SaveGooglePlacesScan(saveCtx, lat, lng, radius, candidatesToSave)
 	}()

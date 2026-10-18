@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:app/models/spin_mode.dart';
 import 'package:app/theme/app_theme.dart';
 
 class CuisineSelectionSheet extends StatefulWidget {
@@ -41,22 +42,6 @@ class _CuisineSelectionSheetState extends State<CuisineSelectionSheet> {
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
-  static const Map<String, String> _cuisineEmojis = {
-    'Vietnamese': '🍜',
-    'Mexican': '🌮',
-    'Italian': '🍕',
-    'Japanese': '🍣',
-    'Thai': '🍲',
-    'American': '🍔',
-    'BBQ': '🍖',
-    'Indian': '🍛',
-    'Korean': '🥘',
-    'Mediterranean': '🧆',
-    'Chinese': '🥡',
-    'Greek': '🥗',
-    'French': '🥐',
-  };
-
   @override
   void initState() {
     super.initState();
@@ -69,14 +54,7 @@ class _CuisineSelectionSheetState extends State<CuisineSelectionSheet> {
     super.dispose();
   }
 
-  String _getEmoji(String cuisine) {
-    for (final entry in _cuisineEmojis.entries) {
-      if (cuisine.toLowerCase().contains(entry.key.toLowerCase())) {
-        return entry.value;
-      }
-    }
-    return '🍽️';
-  }
+  String _getEmoji(String cuisine) => getCuisineEmoji(cuisine);
 
   void _toggleCuisine(String cuisine) {
     HapticFeedback.selectionClick();

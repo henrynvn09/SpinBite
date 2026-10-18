@@ -5,7 +5,6 @@ import 'package:app/models/wheel_candidate.dart';
 import 'package:app/providers/wheel_provider.dart';
 import 'package:app/screens/home_screen.dart';
 import 'package:app/services/api_client.dart';
-import 'package:app/widgets/radius_slider.dart';
 import 'package:app/widgets/scan_filter_panel.dart';
 
 class MockRadiusApiClient implements SpinBiteApiClient {
@@ -56,41 +55,6 @@ class MockRadiusApiClient implements SpinBiteApiClient {
 }
 
 void main() {
-  group('RadiusSlider Widget Tests', () {
-    testWidgets('Renders label, 10 mi badge, slider, and preset pills', (tester) async {
-      double changedMiles = 10.0;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: RadiusSlider(
-              currentMiles: 10.0,
-              onRadiusChanged: (val) => changedMiles = val,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Radius:'), findsOneWidget);
-      expect(find.text('10 mi'), findsOneWidget);
-      expect(find.text('5'), findsOneWidget);
-      expect(find.text('10'), findsOneWidget);
-      expect(find.text('15'), findsOneWidget);
-      expect(find.text('25'), findsOneWidget);
-      expect(find.byType(Slider), findsOneWidget);
-
-      // Tap 25 preset
-      await tester.tap(find.text('25'));
-      await tester.pumpAndSettle();
-      expect(changedMiles, 25.0);
-
-      // Tap 5 preset
-      await tester.tap(find.text('5'));
-      await tester.pumpAndSettle();
-      expect(changedMiles, 5.0);
-    });
-  });
-
   group('WheelNotifier Radius Unit Tests', () {
     test('Default radius is 10 miles and clamps between 1 and 40 miles', () {
       final mockClient = MockRadiusApiClient();

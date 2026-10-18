@@ -274,51 +274,69 @@ class WheelNotifier extends Notifier<WheelState> {
     await prefetchCandidates();
   }
 
+  Future<List<WheelCandidate>> _fetchCandidatesWithFallback({
+    required String mode,
+    required String? cuisine,
+    required String? dish,
+    required int count,
+  }) async {
+    final provider = state.useGoogleMapData ? 'google' : null;
+    final minRating = state.minRating > 0 ? state.minRating : null;
+    final minReviews = state.minReviewCount > 0 ? state.minReviewCount : null;
+    final dietary = state.dietaryPreferences.toList();
+    final radius = state.radiusMiles * 1609.34;
+
+    try {
+      return await _client.getWheelCandidates(
+        mode: mode,
+        cuisine: cuisine,
+        dish: dish,
+        dietary: dietary,
+        lat: state.latitude,
+        lng: state.longitude,
+        radius: radius,
+        count: count,
+        provider: provider,
+        minRating: minRating,
+        minReviews: minReviews,
+      );
+    } catch (e) {
+      if (provider != null) {
+        return await _client.getWheelCandidates(
+          mode: mode,
+          cuisine: cuisine,
+          dish: dish,
+          dietary: dietary,
+          lat: state.latitude,
+          lng: state.longitude,
+          radius: radius,
+          count: count,
+          provider: null,
+          minRating: minRating,
+          minReviews: minReviews,
+        );
+      }
+      rethrow;
+    }
+  }
+
   Future<void> prefetchCandidates() async {
     final seq = ++_requestSeq;
     if (!ref.mounted) return;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final modes = state.useGoogleMapData ? ['restaurant'] : ['cuisine', 'dish', 'restaurant'];
-      final provider = state.useGoogleMapData ? 'google' : null;
-      final minRating = state.minRating > 0 ? state.minRating : null;
-      final minReviews = state.minReviewCount > 0 ? state.minReviewCount : null;
       final futures = modes.map((m) async {
-        final count = m == 'dish' ? state.dishPoolSize : (m == 'restaurant' ? 20 : 8);
+        final count = m == 'dish' ? state.dishPoolSize : (m == 'cuisine' ? 8 : 20);
         try {
-          final res = await _client.getWheelCandidates(
+          final res = await _fetchCandidatesWithFallback(
             mode: m,
             cuisine: m == 'dish' ? state.selectedCuisine : null,
             dish: null,
-            dietary: state.dietaryPreferences.toList(),
-            lat: state.latitude,
-            lng: state.longitude,
-            radius: state.radiusMiles * 1609.34,
             count: count,
-            provider: provider,
-            minRating: minRating,
-            minReviews: minReviews,
           );
           return MapEntry(m, res);
         } catch (_) {
-          if (provider != null) {
-            try {
-              final fallbackRes = await _client.getWheelCandidates(
-                mode: m,
-                cuisine: m == 'dish' ? state.selectedCuisine : null,
-                dish: null,
-                dietary: state.dietaryPreferences.toList(),
-                lat: state.latitude,
-                lng: state.longitude,
-                radius: state.radiusMiles * 1609.34,
-                count: count,
-                provider: null,
-                minRating: minRating,
-                minReviews: minReviews,
-              );
-              return MapEntry(m, fallbackRes);
-            } catch (_) {}
-          }
           return MapEntry(m, <WheelCandidate>[]);
         }
       });
@@ -776,48 +794,15 @@ class WheelNotifier extends Notifier<WheelState> {
     if (!ref.mounted) return;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final count = state.activeMode == 'dish' ? state.dishPoolSize : 20;
-      final provider = state.useGoogleMapData ? 'google' : null;
-      final minRating = state.minRating > 0 ? state.minRating : null;
-      final minReviews = state.minReviewCount > 0 ? state.minReviewCount : null;
-      List<WheelCandidate> candidates;
-      try {
-        candidates = await _client.getWheelCandidates(
-          mode: state.activeMode,
-          cuisine: state.selectedCuisine,
-          dish: state.selectedDish,
-          dietary: state.dietaryPreferences.toList(),
-          lat: state.latitude,
-          lng: state.longitude,
-          radius: state.radiusMiles * 1609.34,
-          count: count,
-          provider: provider,
-          minRating: minRating,
-          minReviews: minReviews,
-        );
-      } catch (e) {
-        if (provider != null) {
-          try {
-            candidates = await _client.getWheelCandidates(
-              mode: state.activeMode,
-              cuisine: state.selectedCuisine,
-              dish: state.selectedDish,
-              dietary: state.dietaryPreferences.toList(),
-              lat: state.latitude,
-              lng: state.longitude,
-              radius: state.radiusMiles * 1609.34,
-              count: count,
-              provider: null,
-              minRating: minRating,
-              minReviews: minReviews,
-            );
-          } catch (_) {
-            rethrow;
-          }
-        } else {
-          rethrow;
-        }
-      }
+      final count = state.activeMode == 'dish'
+          ? state.dishPoolSize
+          : (state.activeMode == 'cuisine' ? 8 : 20);
+      final candidates = await _fetchCandidatesWithFallback(
+        mode: state.activeMode,
+        cuisine: state.selectedCuisine,
+        dish: state.selectedDish,
+        count: count,
+      );
       if (!ref.mounted) return;
       if (seq == _requestSeq) {
         final bool newIsFallback;
@@ -878,38 +863,6 @@ class WheelNotifier extends Notifier<WheelState> {
       candidates: remaining,
     );
     return true;
-  }
-
-  bool toggleCandidateInclusion(String candidateId) {
-    if (state.isSpinning) return false;
-    final pool = state.effectiveCandidatePool;
-    final isExcluded = state.excludedCandidateIds.contains(candidateId);
-    if (!isExcluded && state.candidates.length <= 2) {
-      return false;
-    }
-    final updatedExcluded = Set<String>.from(state.excludedCandidateIds);
-    if (isExcluded) {
-      updatedExcluded.remove(candidateId);
-    } else {
-      updatedExcluded.add(candidateId);
-    }
-    final remaining = pool.where((c) => !updatedExcluded.contains(c.id)).toList();
-    state = state.copyWith(
-      candidatePool: pool,
-      excludedCandidateIds: updatedExcluded,
-      candidates: remaining,
-    );
-    return true;
-  }
-
-  void includeAllCandidates() {
-    if (state.isSpinning) return;
-    final pool = state.effectiveCandidatePool;
-    state = state.copyWith(
-      candidatePool: pool,
-      excludedCandidateIds: const {},
-      candidates: List.from(pool),
-    );
   }
 }
 

@@ -40,21 +40,23 @@ android {
         versionName = flutter.versionName
     }
 
+    val resolvedStoreFile = keystoreProperties.getProperty("storeFile")?.let { storePath ->
+        val f = file(storePath)
+        if (f.isAbsolute && f.exists()) f else if (f.exists()) f else rootProject.file(storePath).takeIf { it.exists() }
+    }
+
     signingConfigs {
         create("release") {
             keyAlias = keystoreProperties.getProperty("keyAlias")
             keyPassword = keystoreProperties.getProperty("keyPassword")
-            storeFile = keystoreProperties.getProperty("storeFile")?.let { storePath ->
-                val f = file(storePath)
-                if (f.isAbsolute) f else if (f.exists()) f else rootProject.file(storePath)
-            }
+            storeFile = resolvedStoreFile
             storePassword = keystoreProperties.getProperty("storePassword")
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (keystorePropertiesFile != null) {
+            signingConfig = if (keystorePropertiesFile != null && resolvedStoreFile != null) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

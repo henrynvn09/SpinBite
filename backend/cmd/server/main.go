@@ -20,8 +20,8 @@ func main() {
 	cfg := config.LoadConfig()
 
 	log.Printf("Connecting to PostgreSQL at %s...", cfg.DatabaseURL)
-	initCtx, initCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer initCancel()
+	pingCtx, pingCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer pingCancel()
 
 	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
 	if err != nil {
@@ -29,14 +29,17 @@ func main() {
 	}
 	defer pool.Close()
 
-	if err := pool.Ping(initCtx); err != nil {
+	if err := pool.Ping(pingCtx); err != nil {
 		log.Printf("Warning: Database ping failed: %v", err)
 	} else {
 		log.Printf("Successfully connected to live crawl_menu database!")
 	}
 
+	schemaCtx, schemaCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer schemaCancel()
+
 	repo := db.NewPostgresRepository(pool)
-	if err := repo.EnsureSchema(initCtx); err != nil {
+	if err := repo.EnsureSchema(schemaCtx); err != nil {
 		log.Printf("Warning: Schema migration check: %v", err)
 	} else {
 		log.Printf("Verified database schema and indexes.")

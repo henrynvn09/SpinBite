@@ -451,6 +451,7 @@ func TestEmptyRepositoryReturnsJSONEmptyArray(t *testing.T) {
 
 func TestTelemetryEndpoints(t *testing.T) {
 	cfg := config.LoadConfig()
+	cfg.AdminAPIKey = "test-admin-secret"
 	mockRepo := &db.MockRepository{}
 	server := NewServer(cfg, mockRepo)
 
@@ -485,8 +486,17 @@ func TestTelemetryEndpoints(t *testing.T) {
 		t.Fatalf("unexpected response: %+v", resp)
 	}
 
-	// 2. Query telemetry list
+	// 2. Query telemetry list without key -> 401
+	unauthReq := httptest.NewRequest("GET", "/api/v1/telemetry", nil)
+	unauthW := httptest.NewRecorder()
+	server.Router().ServeHTTP(unauthW, unauthReq)
+	if unauthW.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 Unauthorized without admin key, got %d", unauthW.Code)
+	}
+
+	// Query telemetry list with valid key -> 200
 	listReq := httptest.NewRequest("GET", "/api/v1/telemetry", nil)
+	listReq.Header.Set("X-API-Key", "test-admin-secret")
 	listW := httptest.NewRecorder()
 	server.Router().ServeHTTP(listW, listReq)
 
@@ -505,6 +515,7 @@ func TestTelemetryEndpoints(t *testing.T) {
 
 	// 3. Query telemetry by ID
 	idReq := httptest.NewRequest("GET", "/api/v1/telemetry/"+resp.ReportID, nil)
+	idReq.Header.Set("X-API-Key", "test-admin-secret")
 	idW := httptest.NewRecorder()
 	server.Router().ServeHTTP(idW, idReq)
 
@@ -522,6 +533,7 @@ func TestTelemetryEndpoints(t *testing.T) {
 
 	// 4. Query nonexistent ID -> 404
 	badReq := httptest.NewRequest("GET", "/api/v1/telemetry/nonexistent_id", nil)
+	badReq.Header.Set("X-API-Key", "test-admin-secret")
 	badW := httptest.NewRecorder()
 	server.Router().ServeHTTP(badW, badReq)
 

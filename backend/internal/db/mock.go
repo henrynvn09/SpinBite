@@ -2,14 +2,16 @@ package db
 
 import (
 	"context"
+	"sync"
 
 	"github.com/henrynvn09/spinbite/backend/internal/models"
 )
 
 type MockRepository struct {
-	PingError          error
-	MockCuisines       []string
-	MockRestaurants    []models.Restaurant
+	mu                  sync.RWMutex
+	PingError           error
+	MockCuisines        []string
+	MockRestaurants     []models.Restaurant
 	MockDishes          []models.Dish
 	MockWheelCandidates []models.WheelCandidate
 	TelemetryReports    []models.TelemetryReport
@@ -65,11 +67,15 @@ func (m *MockRepository) GetWheelCandidates(ctx context.Context, mode string, cu
 }
 
 func (m *MockRepository) StoreTelemetry(ctx context.Context, report models.TelemetryReport) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.TelemetryReports = append(m.TelemetryReports, report)
 	return nil
 }
 
 func (m *MockRepository) GetTelemetry(ctx context.Context, limit int) ([]models.TelemetryReport, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 	if limit <= 0 || limit > len(m.TelemetryReports) {
 		limit = len(m.TelemetryReports)
 	}
@@ -81,6 +87,8 @@ func (m *MockRepository) GetTelemetry(ctx context.Context, limit int) ([]models.
 }
 
 func (m *MockRepository) GetTelemetryByID(ctx context.Context, id string) (*models.TelemetryReport, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 	for _, report := range m.TelemetryReports {
 		if report.ID == id {
 			cpy := report
@@ -91,6 +99,8 @@ func (m *MockRepository) GetTelemetryByID(ctx context.Context, id string) (*mode
 }
 
 func (m *MockRepository) SaveGooglePlacesScan(ctx context.Context, lat, lng, radiusMeters float64, candidates []models.WheelCandidate) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.SavedScans = append(m.SavedScans, MockScanRecord{
 		Lat:        lat,
 		Lng:        lng,
@@ -98,6 +108,14 @@ func (m *MockRepository) SaveGooglePlacesScan(ctx context.Context, lat, lng, rad
 		Candidates: candidates,
 	})
 	return nil
+}
+
+func (m *MockRepository) GetSavedScans() []MockScanRecord {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	res := make([]MockScanRecord, len(m.SavedScans))
+	copy(res, m.SavedScans)
+	return res
 }
 
 func (m *MockRepository) GetCachedGooglePlaces(ctx context.Context, lat, lng, radiusMeters float64, minRating float64, minReviews int, count int) ([]models.WheelCandidate, bool, error) {

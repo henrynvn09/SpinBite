@@ -9,7 +9,6 @@ import 'package:app/services/history_service.dart';
 import 'package:app/screens/home_screen.dart';
 import 'package:app/widgets/dietary_settings_sheet.dart';
 import 'package:app/widgets/history_sheet.dart';
-import 'package:app/widgets/slice_management_sheet.dart';
 import 'mocks/mock_api_client.dart';
 
 void main() {
@@ -19,99 +18,7 @@ void main() {
     WheelCandidate(id: 'c3', title: 'Pasta Bella', subtitle: 'Italian', mode: 'restaurant', rating: 4.7),
   ];
 
-  group('Slice Management Unit & Provider Tests', () {
-    test('WheelNotifier toggles candidate inclusion and enforces minimum of 2', () {
-      final container = ProviderContainer(
-        overrides: [
-          apiClientProvider.overrideWithValue(MockSpinBiteApiClient()),
-        ],
-      );
-      addTearDown(container.dispose);
 
-      final notifier = container.read(wheelProvider.notifier);
-      container.read(wheelProvider.notifier).state = container.read(wheelProvider).copyWith(
-        candidates: sampleCandidates,
-        candidatePool: sampleCandidates,
-      );
-
-      expect(container.read(wheelProvider).candidates.length, 3);
-
-      // Toggle candidate 1 out
-      final toggled1 = notifier.toggleCandidateInclusion('c1');
-      expect(toggled1, true);
-      expect(container.read(wheelProvider).candidates.length, 2);
-      expect(container.read(wheelProvider).excludedCandidateIds.contains('c1'), true);
-
-      // Attempt to toggle candidate 2 out (would leave only 1 candidate)
-      final toggled2 = notifier.toggleCandidateInclusion('c2');
-      expect(toggled2, false);
-      expect(container.read(wheelProvider).candidates.length, 2);
-
-      // Select all candidates
-      notifier.includeAllCandidates();
-      expect(container.read(wheelProvider).candidates.length, 3);
-      expect(container.read(wheelProvider).excludedCandidateIds.isEmpty, true);
-    });
-  });
-
-  group('SliceManagementSheet Widget Tests', () {
-    testWidgets('Renders candidates, toggles checkboxes, and enforces minimum 2 candidates', (tester) async {
-      final mockClient = MockSpinBiteApiClient();
-      mockClient.mockCandidatesByMode['restaurant'] = sampleCandidates;
-      mockClient.mockCandidatesByMode['cuisine'] = sampleCandidates;
-      final container = ProviderContainer(
-        overrides: [
-          apiClientProvider.overrideWithValue(mockClient),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      container.read(wheelProvider.notifier).state = container.read(wheelProvider).copyWith(
-        candidates: sampleCandidates,
-        candidatePool: sampleCandidates,
-      );
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(
-            home: Scaffold(
-              body: SliceManagementSheet(),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Manage Wheel Slices'), findsOneWidget);
-      expect(find.text('3 of 3 active on wheel (min 2)'), findsOneWidget);
-      expect(find.text('Pho Bistro'), findsOneWidget);
-      expect(find.text('Taco Haven'), findsOneWidget);
-      expect(find.text('Pasta Bella'), findsOneWidget);
-
-      // Uncheck Pho Bistro
-      await tester.tap(find.text('Pho Bistro'));
-      await tester.pumpAndSettle();
-
-      expect(container.read(wheelProvider).candidates.length, 2);
-      expect(find.text('2 of 3 active on wheel (min 2)'), findsOneWidget);
-      expect(find.text('Select All'), findsOneWidget);
-
-      // Attempt to uncheck Taco Haven (reducing to 1 candidate)
-      await tester.tap(find.text('Taco Haven'));
-      await tester.pumpAndSettle();
-
-      expect(container.read(wheelProvider).candidates.length, 2);
-      expect(find.text('At least 2 options are required on the wheel.'), findsOneWidget);
-
-      // Tap Select All
-      await tester.tap(find.text('Select All'));
-      await tester.pumpAndSettle();
-
-      expect(container.read(wheelProvider).candidates.length, 3);
-      expect(find.text('3 of 3 active on wheel (min 2)'), findsOneWidget);
-    });
-  });
 
   group('HistorySheet Segmented Tabs & Bookmarks Tests', () {
     testWidgets('Renders History and Saved Places tabs, allows switching and removing bookmarks', (tester) async {

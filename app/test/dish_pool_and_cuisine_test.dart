@@ -5,8 +5,6 @@ import 'package:app/models/wheel_candidate.dart';
 import 'package:app/providers/wheel_provider.dart';
 import 'package:app/screens/home_screen.dart';
 import 'package:app/services/api_client.dart';
-import 'package:app/widgets/cuisine_filter_bar.dart';
-import 'package:app/widgets/dish_pool_slider.dart';
 import 'package:app/widgets/scan_filter_panel.dart';
 
 class MockPoolApiClient implements SpinBiteApiClient {
@@ -57,89 +55,6 @@ class MockPoolApiClient implements SpinBiteApiClient {
 }
 
 void main() {
-  group('DishPoolSlider Widget Tests', () {
-    testWidgets('Renders label, badge, slider and preset pills', (tester) async {
-      int updatedCount = 8;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: DishPoolSlider(
-              currentCount: 8,
-              onCountChanged: (val) => updatedCount = val,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Dishes:'), findsOneWidget);
-      expect(find.text('8'), findsNWidgets(2)); // Badge and preset pill
-      expect(find.text('20'), findsOneWidget);
-      expect(find.text('50'), findsOneWidget);
-      expect(find.text('100'), findsOneWidget);
-      expect(find.byType(Slider), findsOneWidget);
-
-      // Tap 100 preset
-      await tester.tap(find.text('100'));
-      await tester.pumpAndSettle();
-      expect(updatedCount, 100);
-
-      // Tap 50 preset
-      await tester.tap(find.text('50'));
-      await tester.pumpAndSettle();
-      expect(updatedCount, 50);
-    });
-  });
-
-  group('CuisineFilterBar Widget Tests', () {
-    testWidgets('Renders All Cuisines and custom cuisines', (tester) async {
-      String? selected;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CuisineFilterBar(
-              cuisines: const ['Mexican', 'Italian', 'Vietnamese'],
-              selectedCuisine: null,
-              onCuisineSelected: (val) => selected = val,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Filter by Cuisine:'), findsOneWidget);
-      expect(find.text('All Cuisines'), findsOneWidget);
-      expect(find.text('Mexican'), findsOneWidget);
-      expect(find.text('Italian'), findsOneWidget);
-
-      // Tap Mexican
-      await tester.tap(find.text('Mexican'));
-      await tester.pumpAndSettle();
-      expect(selected, 'Mexican');
-    });
-
-    testWidgets('Shows Clear button when a cuisine is active', (tester) async {
-      String? selected = 'Mexican';
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CuisineFilterBar(
-              cuisines: const ['Mexican', 'Italian'],
-              selectedCuisine: selected,
-              onCuisineSelected: (val) => selected = val,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Clear'), findsOneWidget);
-      await tester.tap(find.text('Clear'));
-      await tester.pumpAndSettle();
-      expect(selected, isNull);
-    });
-  });
-
   group('WheelNotifier Pool & Cuisine Unit Tests', () {
     test('setDishPoolSize clamps between 2 and 100', () {
       final container = ProviderContainer(

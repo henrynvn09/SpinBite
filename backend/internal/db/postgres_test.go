@@ -56,7 +56,7 @@ func TestBuildMapURL(t *testing.T) {
 
 	// 2. ChIJ standard Place ID
 	u2 := buildMapURL("Sydney Opera House", "Bennelong Point, Sydney", "ChIJ3S-JXmauEmsRUcIaWtf4MzE", -33.8567, 151.2152)
-	expected2 := "https://www.google.com/maps/place/?q=place_id:ChIJ3S-JXmauEmsRUcIaWtf4MzE"
+	expected2 := "https://www.google.com/maps/search/?api=1&query=Sydney+Opera+House&query_place_id=ChIJ3S-JXmauEmsRUcIaWtf4MzE"
 	if u2 != expected2 {
 		t.Errorf("got %q, want %q", u2, expected2)
 	}

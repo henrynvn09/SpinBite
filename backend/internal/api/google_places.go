@@ -162,7 +162,7 @@ func (c *HTTPGooglePlacesClient) SearchNearbyRestaurants(ctx context.Context, la
 			}
 			var mapURL string
 			if strings.HasPrefix(p.PlaceID, "ChIJ") {
-				mapURL = fmt.Sprintf("https://www.google.com/maps/place/?q=place_id:%s", url.QueryEscape(p.PlaceID))
+				mapURL = fmt.Sprintf("https://www.google.com/maps/search/?api=1&query=%s&query_place_id=%s", url.QueryEscape(p.Name), url.QueryEscape(p.PlaceID))
 			} else {
 				mapURL = fmt.Sprintf("https://www.google.com/maps/search/?api=1&query=%s", url.QueryEscape(queryText))
 			}
