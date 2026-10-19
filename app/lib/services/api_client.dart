@@ -12,14 +12,15 @@ abstract class SpinBiteApiClient {
     String? cuisine,
     String? dish,
     List<String>? dietary,
-    double lat = 32.7767,
-    double lng = -96.7970,
+    required double lat,
+    required double lng,
     double radius = 15000,
     int count = 8,
     String? provider,
     double? minRating,
     int? minReviews,
   });
+  Future<String?> reverseGeocode({required double lat, required double lng});
   Future<Map<String, dynamic>> sendTelemetry(Map<String, dynamic> reportPayload);
 }
 
@@ -101,8 +102,8 @@ class HttpSpinBiteApiClient implements SpinBiteApiClient {
     String? cuisine,
     String? dish,
     List<String>? dietary,
-    double lat = 32.7767,
-    double lng = -96.7970,
+    required double lat,
+    required double lng,
     double radius = 15000,
     int count = 8,
     String? provider,
@@ -161,6 +162,27 @@ class HttpSpinBiteApiClient implements SpinBiteApiClient {
       }
       rethrow;
     }
+  }
+
+  @override
+  Future<String?> reverseGeocode({required double lat, required double lng}) async {
+    final uri = Uri.parse('$baseUrl/api/v1/location/reverse?lat=$lat&lng=$lng');
+    LogService.instance.info('NETWORK', 'GET $uri');
+    try {
+      final response = await _getWithFallback(uri, timeout: const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final decoded = json.decode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          final displayName = decoded['display_name'] as String?;
+          if (displayName != null && displayName.trim().isNotEmpty) {
+            return displayName.trim();
+          }
+        }
+      }
+    } catch (e) {
+      LogService.instance.warn('NETWORK', 'Reverse geocode failed: $e');
+    }
+    return null;
   }
 
   @override

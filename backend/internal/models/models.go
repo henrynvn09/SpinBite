@@ -120,4 +120,10 @@ type TelemetryListResponse struct {
 	Reports []TelemetryReport `json:"reports"`
 }
 
+type LocationReverseResponse struct {
+	DisplayName string `json:"display_name"`
+	City        string `json:"city,omitempty"`
+	State       string `json:"state,omitempty"`
+}
+
 

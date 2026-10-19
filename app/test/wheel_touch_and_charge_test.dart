@@ -74,8 +74,8 @@ void main() {
       // Start hold-to-charge gesture
       final gesture = await tester.startGesture(center);
       await tester.pump();
-      // Hold for 750ms (half charge)
-      await tester.pump(const Duration(milliseconds: 750));
+      // Hold for 1300ms (half charge of 2600ms duration)
+      await tester.pump(const Duration(milliseconds: 1300));
 
       final state = tester.state<SpinningWheelWidgetState>(wheelFinder);
       expect(state.isCharging, isTrue);

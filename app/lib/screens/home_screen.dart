@@ -9,9 +9,11 @@ import 'package:app/theme/app_theme.dart';
 import 'package:app/services/log_service.dart';
 import 'package:app/services/shake_detector.dart';
 import 'package:app/services/sound_service.dart';
+import 'package:app/widgets/backend_error_alert.dart';
 import 'package:app/widgets/confetti_overlay.dart';
 import 'package:app/widgets/dietary_settings_sheet.dart';
 import 'package:app/widgets/history_sheet.dart';
+import 'package:app/widgets/location_gate.dart';
 import 'package:app/widgets/mode_selector.dart';
 import 'package:app/widgets/ranked_list_view.dart';
 import 'package:app/widgets/scan_filter_panel.dart';
@@ -130,6 +132,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final wheelState = ref.watch(wheelProvider);
     final notifier = ref.read(wheelProvider.notifier);
 
+    ref.listen<WheelState>(wheelProvider, (previous, next) {
+      if (next.errorMessage != null &&
+          next.errorMessage != previous?.errorMessage &&
+          next.hasLocation) {
+        BackendErrorAlert.show(
+          context,
+          message: next.errorMessage!,
+          onRetry: () {
+            notifier.dismissError();
+            notifier.loadCandidates();
+          },
+        );
+      }
+    });
+
+    if (!wheelState.hasLocation) {
+      return LocationGate(
+        failureReason: wheelState.locationFailureReason,
+        isRequesting: wheelState.isRequestingLocation,
+        onRequestLocation: notifier.refreshLocation,
+      );
+    }
+
     return Scaffold(
       body: SafeArea(
         child: Stack(
@@ -191,6 +216,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               onMinReviewCountChanged: notifier.setMinReviewCount,
               restaurantPoolSize: wheelState.restaurantPoolSize,
               onRestaurantPoolSizeChanged: notifier.setRestaurantPoolSize,
+              onRefreshLocation: notifier.refreshLocation,
             ),
             if ((wheelState.selectedCuisines.isNotEmpty && wheelState.spinMode != SpinMode.dish) ||
                 wheelState.selectedDish != null ||
@@ -379,6 +405,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             )
                           : Center(
                               child: SingleChildScrollView(
+                                physics: const ClampingScrollPhysics(),
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -386,6 +413,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       key: _wheelKey,
                                       candidates: wheelState.candidates,
                                       isSpinning: wheelState.isSpinning,
+                                      latitude: wheelState.latitude,
+                                      longitude: wheelState.longitude,
+                                      locationName: wheelState.locationName,
+                                      onLocationTap: notifier.refreshLocation,
                                       onSpinTriggered: () => notifier.setSpinning(true),
                                       onWinnerSelected: (winner) {
                                         notifier.setSpinning(false);

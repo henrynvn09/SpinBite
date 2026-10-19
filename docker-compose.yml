@@ -16,6 +16,8 @@ services:
       - DATABASE_URL=postgresql://crawl:crawl_password@crawl_menu_db:5432/crawl_menu
       - CUISINE_MODE=hardcoded
       - GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY:-}
+    volumes:
+      - ./app/build/web:/app/web:ro
     networks:
       - crawl_network
 

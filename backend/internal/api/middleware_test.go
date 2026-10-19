@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -35,6 +36,24 @@ func TestSecurityHeadersMiddleware(t *testing.T) {
 		if got != expectedVal {
 			t.Errorf("header %s: expected %q, got %q", header, expectedVal, got)
 		}
+	}
+}
+
+func TestSecurityHeadersMiddleware_WebClientCSP(t *testing.T) {
+	handler := SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/flutter_bootstrap.js", nil)
+	handler.ServeHTTP(rec, req)
+
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "https://www.gstatic.com") {
+		t.Errorf("expected www.gstatic.com in web CSP, got %q", csp)
+	}
+	if !strings.Contains(csp, "worker-src 'self' blob:") {
+		t.Errorf("expected worker-src in web CSP, got %q", csp)
 	}
 }
 

@@ -21,6 +21,7 @@ class ScanFilterPanel extends StatefulWidget {
   final ValueChanged<int>? onMinReviewCountChanged;
   final int restaurantPoolSize;
   final ValueChanged<int>? onRestaurantPoolSizeChanged;
+  final VoidCallback? onRefreshLocation;
 
   const ScanFilterPanel({
     super.key,
@@ -41,6 +42,7 @@ class ScanFilterPanel extends StatefulWidget {
     this.onMinReviewCountChanged,
     this.restaurantPoolSize = 8,
     this.onRestaurantPoolSizeChanged,
+    this.onRefreshLocation,
   });
 
   @override
@@ -159,6 +161,43 @@ class _ScanFilterPanelState extends State<ScanFilterPanel> {
                         ),
                       ),
                     ),
+                    if (widget.onRefreshLocation != null) ...[
+                      const SizedBox(width: 5),
+                      InkWell(
+                        onTap: widget.onRefreshLocation,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: isDark ? Colors.white12 : Colors.black.withAlpha(8),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: isDark ? Colors.white24 : Colors.black12,
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.my_location_rounded,
+                                size: 11,
+                                color: isDark ? Colors.white70 : AppTheme.primary,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                'GPS',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark ? Colors.white70 : AppTheme.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 Row(

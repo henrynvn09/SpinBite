@@ -217,7 +217,7 @@ void main() {
       });
 
       final apiClient = HttpSpinBiteApiClient(baseUrl: 'http://test', client: client);
-      final result = await apiClient.getWheelCandidates(mode: 'restaurant');
+      final result = await apiClient.getWheelCandidates(mode: 'restaurant', lat: 32.7767, lng: -96.7970);
       expect(result.isEmpty, true);
     });
   });

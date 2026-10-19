@@ -110,4 +110,13 @@ class MockSpinBiteApiClient implements SpinBiteApiClient {
       'received_at': DateTime.now().toIso8601String(),
     };
   }
+
+  String? mockLocationName = 'Garland, TX';
+
+  @override
+  Future<String?> reverseGeocode({required double lat, required double lng}) async {
+    if (shouldThrow) throw Exception('Mock Network Error');
+    return mockLocationName;
+  }
 }
+

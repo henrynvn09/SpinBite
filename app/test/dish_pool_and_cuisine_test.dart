@@ -52,6 +52,9 @@ class MockPoolApiClient implements SpinBiteApiClient {
 
   @override
   Future<Map<String, dynamic>> sendTelemetry(Map<String, dynamic> reportPayload) async => {};
+
+  @override
+  Future<String?> reverseGeocode({required double lat, required double lng}) async => 'Garland, TX';
 }
 
 void main() {

@@ -83,3 +83,25 @@ func TestRoundCoord(t *testing.T) {
 	}
 }
 
+func TestExtractCityStateFromAddress(t *testing.T) {
+	cases := []struct {
+		address  string
+		expected string
+	}{
+		{"Mexican restaurant, Garland, TX 75040", "Garland, TX"},
+		{"Main Street Cafe, 627 Main St, Garland, TX 75040", "Garland, TX"},
+		{"5431 E Grand Ave, Dallas, TX 75223", "Dallas, TX"},
+		{"123 Main St, Richardson, TX 75080-1234", "Richardson, TX"},
+		{"No state or zip here", ""},
+		{"", ""},
+	}
+
+	for _, c := range cases {
+		got := ExtractCityStateFromAddress(c.address)
+		if got != c.expected {
+			t.Errorf("ExtractCityStateFromAddress(%q) = %q, want %q", c.address, got, c.expected)
+		}
+	}
+}
+
+

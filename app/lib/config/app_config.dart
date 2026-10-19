@@ -39,7 +39,15 @@ class AppConfig {
   static int? _testDishPoolSize;
 
   /// Resolved active API base URL (prefers test override if configured).
-  static String get activeBaseUrl => _testApiBaseUrl ?? apiBaseUrl;
+  static String get activeBaseUrl {
+    if (_testApiBaseUrl != null) return _testApiBaseUrl!;
+    if (apiBaseUrl.isNotEmpty) return apiBaseUrl;
+    if (kIsWeb) {
+      final origin = Uri.base.origin;
+      if (origin.isNotEmpty && origin != 'null') return origin;
+    }
+    return '';
+  }
 
   /// Resolved active default radius.
   static double get activeDefaultRadiusMiles => _testRadiusMiles ?? defaultRadiusMiles;
@@ -70,7 +78,7 @@ class AppConfig {
   static void validate() {
     if (_testApiBaseUrl != null) return;
     if (kDebugMode && PlatformEnvironment.isTest) return;
-    if (apiBaseUrl.isEmpty) {
+    if (activeBaseUrl.isEmpty) {
       throw StateError(
         'API_BASE_URL is not configured. SpinBite must be built with compile-time environment flags, '
         'e.g. flutter run --dart-define-from-file=.env or flutter build apk --dart-define-from-file=.env',

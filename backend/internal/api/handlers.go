@@ -36,6 +36,7 @@ type Server struct {
 	cfg          config.Config
 	repo         db.Repository
 	googleClient GooglePlacesClient
+	gatekeeper   *Gatekeeper
 }
 
 func NewServer(cfg config.Config, repo db.Repository) *Server {
@@ -43,11 +44,20 @@ func NewServer(cfg config.Config, repo db.Repository) *Server {
 		cfg:          cfg,
 		repo:         repo,
 		googleClient: NewGooglePlacesClient(cfg.GooglePlacesAPIKey),
+		gatekeeper:   NewGatekeeper(cfg.HenryAccessPassphrase, cfg.HenrySessionSecret, cfg.WebDistDir),
 	}
 }
 
 func (s *Server) SetGoogleClient(client GooglePlacesClient) {
 	s.googleClient = client
+}
+
+func (s *Server) SetGatekeeper(g *Gatekeeper) {
+	s.gatekeeper = g
+}
+
+func (s *Server) Gatekeeper() *Gatekeeper {
+	return s.gatekeeper
 }
 
 func (s *Server) Router() http.Handler {
@@ -75,11 +85,26 @@ func (s *Server) Router() http.Handler {
 	r.Get("/health", s.handleHealth)
 	r.Get("/api/v1/config", s.handleConfig)
 
+	// Gatekeeper authentication endpoints
+	r.Post("/auth", s.gatekeeper.HandleAuth)
+	r.Get("/auth/logout", s.gatekeeper.HandleLogout)
+	r.Post("/auth/logout", s.gatekeeper.HandleLogout)
+
+	// Legacy path redirect: /henry -> henry subdomain
+	r.Get("/henry", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://henry.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org/", http.StatusMovedPermanently)
+	})
+	r.Get("/henry/*", func(w http.ResponseWriter, r *http.Request) {
+		target := "https://henry.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org" + strings.TrimPrefix(r.URL.Path, "/henry")
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
+	})
+
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/cuisines", s.handleGetCuisines)
 		r.Get("/restaurants", s.handleGetRestaurants)
 		r.Get("/dishes", s.handleGetDishes)
 		r.Get("/wheel/candidates", s.handleGetWheelCandidates)
+		r.Get("/location/reverse", s.handleReverseGeocode)
 		r.Post("/telemetry", s.handlePostTelemetry)
 
 		r.Group(func(r chi.Router) {
@@ -88,6 +113,17 @@ func (s *Server) Router() http.Handler {
 			r.Get("/telemetry/{id}", s.handleGetTelemetryByID)
 		})
 	})
+
+	// Web client delivery protected by Gatekeeper
+	webHandler := s.gatekeeper.webHandler
+	if webHandler == nil {
+		webHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("SpinBite Web Client - Flutter web bundle not yet generated."))
+		})
+	}
+	r.Handle("/*", s.gatekeeper.Middleware(webHandler))
 
 	return r
 }
@@ -338,6 +374,94 @@ func (s *Server) fetchGooglePlacesWithCache(ctx context.Context, lat, lng, radiu
 	}
 
 	return shuffled, "MISS", nil
+}
+
+func (s *Server) handleReverseGeocode(w http.ResponseWriter, r *http.Request) {
+	latStr := r.URL.Query().Get("lat")
+	lngStr := r.URL.Query().Get("lng")
+	if latStr == "" || lngStr == "" {
+		writeError(w, http.StatusBadRequest, "lat and lng query parameters are required")
+		return
+	}
+
+	lat, err := strconv.ParseFloat(latStr, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid lat parameter")
+		return
+	}
+	lng, err := strconv.ParseFloat(lngStr, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid lng parameter")
+		return
+	}
+
+	cityState, err := s.repo.GetNearestCityState(r.Context(), lat, lng)
+	if err == nil && cityState != "" {
+		parts := strings.Split(cityState, ", ")
+		city := parts[0]
+		state := ""
+		if len(parts) > 1 {
+			state = parts[1]
+		}
+		writeJSON(w, http.StatusOK, models.LocationReverseResponse{
+			DisplayName: cityState,
+			City:        city,
+			State:       state,
+		})
+		return
+	}
+
+	// Fallback to OpenStreetMap Nominatim with a short timeout
+	client := &http.Client{Timeout: 3 * time.Second}
+	reqURL := fmt.Sprintf("https://nominatim.openstreetmap.org/reverse?format=json&lat=%f&lon=%f", lat, lng)
+	req, reqErr := http.NewRequestWithContext(r.Context(), http.MethodGet, reqURL, nil)
+	if reqErr == nil {
+		req.Header.Set("User-Agent", "SpinBite/1.0")
+		resp, respErr := client.Do(req)
+		if respErr == nil && resp.StatusCode == http.StatusOK {
+			defer resp.Body.Close()
+			var nomResp struct {
+				Address struct {
+					City        string `json:"city"`
+					Town        string `json:"town"`
+					Village     string `json:"village"`
+					Suburb      string `json:"suburb"`
+					State       string `json:"state"`
+					CountryCode string `json:"country_code"`
+					ISO         string `json:"ISO3166-2-lvl4"`
+				} `json:"address"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&nomResp); err == nil {
+				city := nomResp.Address.City
+				if city == "" {
+					city = nomResp.Address.Town
+				}
+				if city == "" {
+					city = nomResp.Address.Suburb
+				}
+				if city == "" {
+					city = nomResp.Address.Village
+				}
+				state := nomResp.Address.State
+				if strings.HasPrefix(nomResp.Address.ISO, "US-") {
+					state = strings.TrimPrefix(nomResp.Address.ISO, "US-")
+				}
+				if city != "" && state != "" {
+					display := fmt.Sprintf("%s, %s", city, state)
+					writeJSON(w, http.StatusOK, models.LocationReverseResponse{
+						DisplayName: display,
+						City:        city,
+						State:       state,
+					})
+					return
+				}
+			}
+		}
+	}
+
+	writeJSON(w, http.StatusOK, models.LocationReverseResponse{
+		DisplayName: "",
+	})
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {

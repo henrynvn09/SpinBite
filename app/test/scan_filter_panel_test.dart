@@ -193,5 +193,33 @@ void main() {
       expect(find.text('Cuisine:'), findsNothing);
       expect(find.byType(Slider), findsNothing);
     });
+
+    testWidgets('Tapping GPS button triggers onRefreshLocation callback', (tester) async {
+      bool gpsTapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ScanFilterPanel(
+              radiusMiles: 10.0,
+              onRadiusChanged: (_) {},
+              spinMode: SpinMode.restaurant,
+              dishPoolSize: 8,
+              onDishPoolChanged: (_) {},
+              cuisines: const ['Mexican'],
+              selectedCuisine: null,
+              onCuisineSelected: (_) {},
+              onRefreshLocation: () => gpsTapped = true,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('GPS'), findsOneWidget);
+      await tester.tap(find.text('GPS'));
+      await tester.pumpAndSettle();
+
+      expect(gpsTapped, isTrue);
+    });
   });
 }

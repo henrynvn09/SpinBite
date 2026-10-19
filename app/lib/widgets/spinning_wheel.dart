@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:app/models/wheel_candidate.dart';
+import 'package:app/services/log_service.dart';
 import 'package:app/services/sound_service.dart';
 import 'package:app/theme/app_theme.dart';
 
@@ -10,6 +11,10 @@ class SpinningWheelWidget extends StatefulWidget {
   final bool isSpinning;
   final VoidCallback onSpinTriggered;
   final ValueChanged<WheelCandidate> onWinnerSelected;
+  final double? latitude;
+  final double? longitude;
+  final String? locationName;
+  final VoidCallback? onLocationTap;
 
   const SpinningWheelWidget({
     super.key,
@@ -17,6 +22,10 @@ class SpinningWheelWidget extends StatefulWidget {
     required this.isSpinning,
     required this.onSpinTriggered,
     required this.onWinnerSelected,
+    this.latitude,
+    this.longitude,
+    this.locationName,
+    this.onLocationTap,
   });
 
   @override
@@ -34,7 +43,12 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
   int _lastTickSlice = -1;
   int? _winningSliceIndex;
   bool _isCharging = false;
+  int _chargeStartTime = 0;
   int _lastHapticChargeMs = 0;
+  double _lastPointerX = 0.0;
+  double _lastPointerY = 0.0;
+  int _lastPointerTime = 0;
+  double _dragVelocity = 0.0;
 
   bool get isCharging => _isCharging;
   double get chargeProgress => _chargeController.value;
@@ -45,29 +59,33 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
     _animation = const AlwaysStoppedAnimation(0.0);
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 3800),
+      duration: const Duration(milliseconds: 5500),
+      animationBehavior: AnimationBehavior.preserve,
     );
 
     _pointerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 80),
+      animationBehavior: AnimationBehavior.preserve,
     );
 
     _haloController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
+      animationBehavior: AnimationBehavior.preserve,
     );
 
     _chargeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 2600),
+      animationBehavior: AnimationBehavior.preserve,
     );
 
     _chargeController.addListener(() {
       setState(() {});
       if (_isCharging) {
-        final elapsed = (_chargeController.value * 1500).toInt();
-        final interval = (260 - _chargeController.value * 200).toInt();
+        final elapsed = (_chargeController.value * 2600).toInt();
+        final interval = (300 - _chargeController.value * 220).toInt();
         if (elapsed - _lastHapticChargeMs >= interval) {
           _lastHapticChargeMs = elapsed;
           HapticFeedback.lightImpact();
@@ -83,6 +101,7 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
     });
 
     _controller.addStatusListener((status) {
+      LogService.instance.info('WHEEL', 'Status: $status, val=${_controller.value}, angle=$_currentAngle');
       if (status == AnimationStatus.completed) {
         _determineWinner();
       }
@@ -114,6 +133,7 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
     if (normalized < 0) normalized += 2 * math.pi;
 
     final winnerIndex = (normalized / sliceAngle).floor() % sliceCount;
+    LogService.instance.info('WHEEL', '_determineWinner: index=$winnerIndex, title=${widget.candidates[winnerIndex].title}, angle=$_currentAngle');
     setState(() {
       _winningSliceIndex = winnerIndex;
     });
@@ -126,9 +146,8 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
   }
 
   void spin({double power = 0.0}) {
+    LogService.instance.info('WHEEL', 'spin() called: candidates=${widget.candidates.length}, isAnimating=${_controller.isAnimating}');
     if (widget.candidates.length < 2 || _controller.isAnimating) return;
-
-    final disableAnimations = MediaQuery.of(context).disableAnimations;
     final random = math.Random();
     final sliceCount = widget.candidates.length;
     final sliceAngle = (2 * math.pi) / sliceCount;
@@ -142,30 +161,22 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
     });
     _haloController.stop();
 
-    if (disableAnimations) {
-      HapticFeedback.mediumImpact();
-      SoundService.instance.playSettle();
-      SoundService.instance.playWin();
-      widget.onSpinTriggered();
-      widget.onWinnerSelected(widget.candidates[winIdx]);
-      return;
-    }
-
     SoundService.instance.playWhoosh();
     SoundService.instance.startRolling();
 
     final clampedPower = power.clamp(0.0, 1.0);
-    // Scales extra rotations from 5 up to 12
-    final baseExtra = 5 + (clampedPower * 7).toInt();
-    final extraSpins = (baseExtra + random.nextInt(3)) * 2 * math.pi;
+    // Scales extra rotations: 5 full revolutions base, up to 9 full revolutions at max power
+    final baseExtra = 5 + (clampedPower * 4).toInt();
+    final extraSpins = (baseExtra + random.nextInt(2)) * 2 * math.pi;
     final desiredNorm = (math.pi * 3 / 2 - wedgeCenterOffset);
     final currentNorm = _currentAngle % (2 * math.pi);
     var delta = (desiredNorm - currentNorm) % (2 * math.pi);
     if (delta < 0) delta += 2 * math.pi;
     final targetAngle = _currentAngle + extraSpins + delta;
 
-    // Scales duration from 3.8s to 6.0s
-    final durationMs = (3800 + clampedPower * 2200).toInt();
+    // Minimum spin duration is 5.5s, scaling to 8.0s at full power
+    final durationMs = (5500 + clampedPower * 2500).toInt();
+    LogService.instance.info('WHEEL', 'spin duration: ${durationMs}ms, targetAngle=$targetAngle');
     _controller.duration = Duration(milliseconds: durationMs);
 
     _animation = Tween<double>(
@@ -173,7 +184,7 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
       end: targetAngle,
     ).animate(CurvedAnimation(
       parent: _controller,
-      curve: Curves.easeOutCubic,
+      curve: Curves.decelerate,
     ));
 
     _controller.forward(from: 0.0);
@@ -182,13 +193,20 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
 
   void _handlePointerDown(PointerDownEvent event, double wheelDimension) {
     if (widget.candidates.length < 2 || _controller.isAnimating) return;
+    final center = (wheelDimension + 16) / 2;
     final radius = wheelDimension / 2;
-    final dx = event.localPosition.dx - radius;
-    final dy = event.localPosition.dy - radius;
+    final dx = event.localPosition.dx - center;
+    final dy = event.localPosition.dy - center;
     final dist = math.sqrt(dx * dx + dy * dy);
+    LogService.instance.info('WHEEL', '_handlePointerDown: local=${event.localPosition}, dist=$dist, radius=$radius');
 
-    if (dist <= radius) {
+    if (dist <= radius + 30.0) {
       _isCharging = true;
+      _chargeStartTime = DateTime.now().millisecondsSinceEpoch;
+      _lastPointerX = event.localPosition.dx;
+      _lastPointerY = event.localPosition.dy;
+      _lastPointerTime = DateTime.now().millisecondsSinceEpoch;
+      _dragVelocity = 0.0;
       _lastHapticChargeMs = 0;
       _chargeController.forward(from: 0.0);
       SoundService.instance.startCharge();
@@ -198,20 +216,39 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
 
   void _handlePointerMove(PointerMoveEvent event, double wheelDimension) {
     if (!_isCharging) return;
+    final center = (wheelDimension + 16) / 2;
     final radius = wheelDimension / 2;
-    final dx = event.localPosition.dx - radius;
-    final dy = event.localPosition.dy - radius;
+    final dx = event.localPosition.dx - center;
+    final dy = event.localPosition.dy - center;
     final dist = math.sqrt(dx * dx + dy * dy);
 
-    // Cancel if dragged outside circle with 15px grace margin
-    if (dist > radius + 15.0) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final dt = now - _lastPointerTime;
+    if (dt > 10) {
+      final deltaX = event.localPosition.dx - _lastPointerX;
+      final deltaY = event.localPosition.dy - _lastPointerY;
+      final moveDist = math.sqrt(deltaX * deltaX + deltaY * deltaY);
+      _dragVelocity = moveDist / dt * 1000;
+      _lastPointerX = event.localPosition.dx;
+      _lastPointerY = event.localPosition.dy;
+      _lastPointerTime = now;
+    }
+
+    // Cancel if dragged outside circle with 60px grace margin
+    if (dist > radius + 60.0) {
+      LogService.instance.info('WHEEL', 'dragged outside: dist=$dist, radius=$radius');
       _cancelCharge();
     }
   }
 
   void _handlePointerUp(PointerUpEvent event) {
+    LogService.instance.info('WHEEL', '_handlePointerUp: isCharging=$_isCharging');
     if (!_isCharging) return;
-    final power = _chargeController.value;
+    final wallElapsedMs = DateTime.now().millisecondsSinceEpoch - _chargeStartTime;
+    final wallPower = (wallElapsedMs / 2600.0).clamp(0.0, 1.0);
+    final chargePower = math.max(_chargeController.value, wallPower);
+    final flingPower = (_dragVelocity / 1500.0).clamp(0.0, 1.0);
+    final power = math.max(chargePower, flingPower);
     _isCharging = false;
     SoundService.instance.stopCharge();
     _chargeController.reset();
@@ -219,10 +256,20 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
   }
 
   void _handlePointerCancel(PointerCancelEvent event) {
-    _cancelCharge();
+    LogService.instance.info('WHEEL', '_handlePointerCancel: isCharging=$_isCharging');
+    if (_isCharging) {
+      final wallElapsedMs = DateTime.now().millisecondsSinceEpoch - _chargeStartTime;
+      final wallPower = (wallElapsedMs / 2600.0).clamp(0.0, 1.0);
+      final chargePower = math.max(_chargeController.value, wallPower);
+      _isCharging = false;
+      SoundService.instance.stopCharge();
+      _chargeController.reset();
+      spin(power: math.max(0.05, chargePower));
+    }
   }
 
   void _cancelCharge() {
+    LogService.instance.info('WHEEL', '_cancelCharge: isCharging=$_isCharging');
     if (!_isCharging) return;
     _isCharging = false;
     SoundService.instance.stopCharge();
@@ -302,7 +349,9 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
     final wheelDimension = math.min(screenWidth - 48, 320.0).clamp(260.0, 320.0);
     final optionsList = widget.candidates.map((c) => c.title).join(', ');
 
-    final charge = _chargeController.value;
+    final wallElapsedMs = _isCharging ? (DateTime.now().millisecondsSinceEpoch - _chargeStartTime) : 0;
+    final wallPower = _isCharging ? (wallElapsedMs / 2600.0).clamp(0.0, 1.0) : 0.0;
+    final charge = math.max(_chargeController.value, wallPower);
     final scale = 1.0 + 0.08 * charge;
     final shakeOffset = Offset(
       math.sin(charge * 65.0) * 3.5 * charge,
@@ -326,19 +375,48 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
                 alignment: Alignment.center,
                 clipBehavior: Clip.none,
                 children: [
-                  // Ambient outer soft glow for wheel
-                  Container(
-                    width: wheelDimension + 16,
-                    height: wheelDimension + 16,
+                  // Ambient and dynamic charging power halo behind wheel
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 50),
+                    width: wheelDimension + 16 + (charge * 32.0),
+                    height: wheelDimension + 16 + (charge * 32.0),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       boxShadow: [
+                        // Subtle base shadow
                         BoxShadow(
-                          color: AppTheme.primary.withAlpha(25),
+                          color: (charge > 0.01 ? const Color(0xFF0284C7) : AppTheme.primary)
+                              .withAlpha(charge > 0.01 ? 40 : 25),
                           blurRadius: 36,
                           spreadRadius: 4,
                           offset: const Offset(0, 10),
                         ),
+                        if (charge > 0.01) ...[
+                          // Innermost luminous electric cyan core
+                          BoxShadow(
+                            color: const Color(0xFF67E8F9).withAlpha((charge * 235).clamp(0, 250).toInt()),
+                            blurRadius: 20.0 + (charge * 35.0),
+                            spreadRadius: 4.0 + (charge * 18.0),
+                          ),
+                          // Radiant azure plasma halo
+                          BoxShadow(
+                            color: const Color(0xFF0284C7).withAlpha((charge * 210).clamp(0, 230).toInt()),
+                            blurRadius: 36.0 + (charge * 45.0),
+                            spreadRadius: 8.0 + (charge * 24.0),
+                          ),
+                          // Electric royal cobalt corona
+                          BoxShadow(
+                            color: const Color(0xFF2563EB).withAlpha((charge * 180).clamp(0, 200).toInt()),
+                            blurRadius: 55.0 + (charge * 55.0),
+                            spreadRadius: 12.0 + (charge * 32.0),
+                          ),
+                          // Deep atmospheric sapphire bloom
+                          BoxShadow(
+                            color: const Color(0xFF1D4ED8).withAlpha((charge * 140).clamp(0, 160).toInt()),
+                            blurRadius: 75.0 + (charge * 65.0),
+                            spreadRadius: 16.0 + (charge * 40.0),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -388,6 +466,7 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
               enabled: widget.candidates.length >= 2 && !_controller.isAnimating,
               label: 'Spin the wheel',
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: spin,
                 child: Container(
                   width: 82,
@@ -421,30 +500,51 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
-                          Icons.play_arrow_rounded,
-                          color: Color(0xFFFEF08A), // Soft gold accent
-                          size: 16,
-                        ),
-                        Transform.translate(
-                          offset: const Offset(0, -2),
-                          child: const Text(
-                            'SPIN!',
-                            style: TextStyle(
-                              color: Colors.white,
+                        if (_isCharging) ...[
+                          Text(
+                            '${(math.max(_chargeController.value, (DateTime.now().millisecondsSinceEpoch - _chargeStartTime) / 2600.0).clamp(0.0, 1.0) * 100).toInt()}%',
+                            style: const TextStyle(
+                              color: Color(0xFFFEF08A),
                               fontWeight: FontWeight.w900,
-                              fontSize: 15,
-                              letterSpacing: 1.2,
-                              shadows: [
-                                Shadow(
-                                  color: Color(0x66000000),
-                                  blurRadius: 3,
-                                  offset: Offset(0, 1),
-                                ),
-                              ],
+                              fontSize: 16,
+                              letterSpacing: 0.5,
                             ),
                           ),
-                        ),
+                          Text(
+                            _chargeController.value >= 0.98 ? 'MAX!' : 'POWER',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 9,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                        ] else ...[
+                          const Icon(
+                            Icons.play_arrow_rounded,
+                            color: Color(0xFFFEF08A), // Soft gold accent
+                            size: 16,
+                          ),
+                          Transform.translate(
+                            offset: const Offset(0, -2),
+                            child: const Text(
+                              'SPIN!',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 15,
+                                letterSpacing: 1.2,
+                                shadows: [
+                                  Shadow(
+                                    color: Color(0x66000000),
+                                    blurRadius: 3,
+                                    offset: Offset(0, 1),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -456,8 +556,96 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
       ),
     ),
   ),
+  const SizedBox(height: 12),
+  Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+    decoration: BoxDecoration(
+      color: Theme.of(context).brightness == Brightness.dark
+          ? Colors.white.withAlpha(12)
+          : Colors.black.withAlpha(8),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Text(
+      'Hold wheel to charge spin',
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: Theme.of(context).brightness == Brightness.dark
+            ? Colors.white60
+            : AppTheme.textMuted,
+      ),
+    ),
+  ),
+  if (widget.latitude != null && widget.longitude != null) ...[
+    const SizedBox(height: 6),
+    Semantics(
+      button: true,
+      label: 'Current location: ${_formatLocationDisplay(locationName: widget.locationName)}. Tap to refresh GPS.',
+      child: Tooltip(
+        message: 'Tap to refresh GPS location',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const Key('spinning_wheel_location_chip'),
+            onTap: widget.onLocationTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withAlpha(Theme.of(context).brightness == Brightness.dark ? 26 : 14),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppTheme.primary.withAlpha(Theme.of(context).brightness == Brightness.dark ? 70 : 45),
+                  width: 1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.location_on_rounded,
+                    size: 13,
+                    color: AppTheme.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _formatLocationDisplay(locationName: widget.locationName),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFFFCA5A5)
+                          : AppTheme.primary,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                  if (widget.onLocationTap != null) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.sync_rounded,
+                      size: 12,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFFFCA5A5).withAlpha(180)
+                          : AppTheme.primary.withAlpha(180),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ],
 ],
 );
+  }
+
+  String _formatLocationDisplay({String? locationName}) {
+    if (locationName != null && locationName.trim().isNotEmpty) {
+      return locationName.trim();
+    }
+    return 'Locating...';
   }
 }
 
@@ -625,6 +813,18 @@ class _WheelPainter extends CustomPainter {
       ..color = const Color(0xFFFBBF24).withAlpha(180)
       ..strokeWidth = 1.5;
     canvas.drawCircle(center, radius - 9, innerGoldBorder);
+
+    if (chargeProgress > 0.01) {
+      final chargeRimGlow = Paint()
+        ..style = PaintingStyle.stroke
+        ..color = Color.lerp(
+          const Color(0xFF0284C7),
+          const Color(0xFF67E8F9),
+          chargeProgress,
+        )!.withAlpha((chargeProgress * 230).clamp(0, 255).toInt())
+        ..strokeWidth = 2.5 + (chargeProgress * 3.5);
+      canvas.drawCircle(center, radius - 1.0, chargeRimGlow);
+    }
 
     // Decorative golden pegs at each slice boundary
     final pegPaint = Paint()

@@ -46,6 +46,7 @@ func main() {
 	}
 
 	server := api.NewServer(cfg, repo)
+	log.Printf("Web client distribution directory: %s", cfg.WebDistDir)
 
 	addr := cfg.Host + ":" + cfg.Port
 	httpServer := &http.Server{

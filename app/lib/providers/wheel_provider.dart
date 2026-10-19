@@ -11,6 +11,7 @@ import 'package:app/models/wheel_candidate.dart';
 import 'package:app/services/api_client.dart';
 import 'package:app/services/history_service.dart';
 import 'package:app/services/location_service.dart';
+import 'package:app/services/log_service.dart';
 
 class ServerEndpointNotifier extends Notifier<String> {
   @override
@@ -48,8 +49,11 @@ class WheelState {
   final bool isListView;
   final Set<String> dietaryPreferences;
   final String? errorMessage;
-  final double latitude;
-  final double longitude;
+  final double? latitude;
+  final double? longitude;
+  final String? locationName;
+  final LocationFailureReason? locationFailureReason;
+  final bool isRequestingLocation;
   final double radiusMiles;
   final int dishPoolSize;
   final int restaurantPoolSize;
@@ -64,6 +68,7 @@ class WheelState {
   final double minRating;
   final int minReviewCount;
 
+  bool get hasLocation => latitude != null && longitude != null;
   bool get isGoogleMapMode =>
       useGoogleMapData ||
       isGoogleMapFallback ||
@@ -94,8 +99,11 @@ class WheelState {
     this.isListView = false,
     this.dietaryPreferences = const {},
     this.errorMessage,
-    this.latitude = 32.7767,
-    this.longitude = -96.7970,
+    this.latitude,
+    this.longitude,
+    this.locationName,
+    this.locationFailureReason,
+    this.isRequestingLocation = false,
     double? radiusMiles,
     int? dishPoolSize,
     int? restaurantPoolSize,
@@ -136,7 +144,13 @@ class WheelState {
     String? errorMessage,
     bool clearError = false,
     double? latitude,
+    bool clearLocation = false,
     double? longitude,
+    String? locationName,
+    bool clearLocationName = false,
+    LocationFailureReason? locationFailureReason,
+    bool clearLocationFailureReason = false,
+    bool? isRequestingLocation,
     double? radiusMiles,
     int? dishPoolSize,
     int? restaurantPoolSize,
@@ -177,8 +191,13 @@ class WheelState {
       isListView: isListView ?? this.isListView,
       dietaryPreferences: dietaryPreferences ?? this.dietaryPreferences,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
-      latitude: latitude ?? this.latitude,
-      longitude: longitude ?? this.longitude,
+      latitude: clearLocation ? null : (latitude ?? this.latitude),
+      longitude: clearLocation ? null : (longitude ?? this.longitude),
+      locationName: clearLocation ? null : (clearLocationName ? null : (locationName ?? this.locationName)),
+      locationFailureReason: clearLocationFailureReason
+          ? null
+          : (locationFailureReason ?? this.locationFailureReason),
+      isRequestingLocation: isRequestingLocation ?? this.isRequestingLocation,
       radiusMiles: radiusMiles ?? this.radiusMiles,
       dishPoolSize: dishPoolSize ?? this.dishPoolSize,
       restaurantPoolSize: restaurantPoolSize ?? this.restaurantPoolSize,
@@ -219,7 +238,11 @@ class WheelNotifier extends Notifier<WheelState> {
   WheelState build() {
     final initialMode = FeatureFlags.cuisineMode == CuisineMode.disabled ? 'restaurant' : 'cuisine';
     Future.microtask(() => loadInitialData());
-    return WheelState(activeMode: initialMode);
+    return WheelState(
+      activeMode: initialMode,
+      latitude: LocationService.testLocationOverride?.latitude,
+      longitude: LocationService.testLocationOverride?.longitude,
+    );
   }
 
   Future<void> loadInitialData() async {
@@ -264,14 +287,38 @@ class WheelNotifier extends Notifier<WheelState> {
       );
     } catch (_) {}
     if (!ref.mounted) return;
+    state = state.copyWith(isRequestingLocation: true);
     try {
-      final userLoc = await LocationService.determinePosition();
-      if (userLoc != null && ref.mounted) {
-        state = state.copyWith(latitude: userLoc.latitude, longitude: userLoc.longitude);
+      final locResult = await LocationService.requestPosition();
+      if (locResult.isSuccess && ref.mounted) {
+        final userLoc = locResult.location!;
+        LogService.instance.info('LOCATION', 'Acquired user GPS: ${userLoc.latitude}, ${userLoc.longitude}');
+        state = state.copyWith(
+          latitude: userLoc.latitude,
+          longitude: userLoc.longitude,
+          clearLocationFailureReason: true,
+          isRequestingLocation: false,
+        );
+        _fetchLocationName(userLoc.latitude, userLoc.longitude);
+        await prefetchCandidates();
+      } else if (ref.mounted) {
+        LogService.instance.warn('LOCATION', 'Initial GPS lookup failed: ${locResult.failureReason}');
+        state = state.copyWith(
+          locationFailureReason: locResult.failureReason,
+          isRequestingLocation: false,
+          isLoading: false,
+        );
       }
-    } catch (_) {}
-    if (!ref.mounted) return;
-    await prefetchCandidates();
+    } catch (e) {
+      LogService.instance.warn('LOCATION', 'Initial GPS lookup exception: $e');
+      if (ref.mounted) {
+        state = state.copyWith(
+          locationFailureReason: LocationFailureReason.timeoutOrError,
+          isRequestingLocation: false,
+          isLoading: false,
+        );
+      }
+    }
   }
 
   Future<List<WheelCandidate>> _fetchCandidatesWithFallback({
@@ -280,6 +327,11 @@ class WheelNotifier extends Notifier<WheelState> {
     required String? dish,
     required int count,
   }) async {
+    if (!state.hasLocation) {
+      throw Exception('Device GPS location is required to search for food options.');
+    }
+    final lat = state.latitude!;
+    final lng = state.longitude!;
     final provider = state.useGoogleMapData ? 'google' : null;
     final minRating = state.minRating > 0 ? state.minRating : null;
     final minReviews = state.minReviewCount > 0 ? state.minReviewCount : null;
@@ -292,8 +344,8 @@ class WheelNotifier extends Notifier<WheelState> {
         cuisine: cuisine,
         dish: dish,
         dietary: dietary,
-        lat: state.latitude,
-        lng: state.longitude,
+        lat: lat,
+        lng: lng,
         radius: radius,
         count: count,
         provider: provider,
@@ -307,8 +359,8 @@ class WheelNotifier extends Notifier<WheelState> {
           cuisine: cuisine,
           dish: dish,
           dietary: dietary,
-          lat: state.latitude,
-          lng: state.longitude,
+          lat: lat,
+          lng: lng,
           radius: radius,
           count: count,
           provider: null,
@@ -321,10 +373,12 @@ class WheelNotifier extends Notifier<WheelState> {
   }
 
   Future<void> prefetchCandidates() async {
+    if (!state.hasLocation) return;
     final seq = ++_requestSeq;
     if (!ref.mounted) return;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
+      Object? lastError;
       final modes = state.useGoogleMapData ? ['restaurant'] : ['cuisine', 'dish', 'restaurant'];
       final futures = modes.map((m) async {
         final count = m == 'dish' ? state.dishPoolSize : (m == 'cuisine' ? 8 : 20);
@@ -336,7 +390,8 @@ class WheelNotifier extends Notifier<WheelState> {
             count: count,
           );
           return MapEntry(m, res);
-        } catch (_) {
+        } catch (e) {
+          lastError = e;
           return MapEntry(m, <WheelCandidate>[]);
         }
       });
@@ -352,6 +407,13 @@ class WheelNotifier extends Notifier<WheelState> {
       }
 
       final activePool = cache[state.activeMode] ?? (cache['restaurant'] ?? state.candidates);
+      if (activePool.isEmpty && lastError != null) {
+        state = state.copyWith(
+          isLoading: false,
+          errorMessage: lastError.toString(),
+        );
+        return;
+      }
       final hasGp = activePool.any((c) => c.id.startsWith('gp_')) ||
           cache.values.any((list) => list.any((c) => c.id.startsWith('gp_')));
       final isFallback = hasGp && !state.useGoogleMapData;
@@ -589,6 +651,7 @@ class WheelNotifier extends Notifier<WheelState> {
 
   Future<void> refreshCurrentMode() async {
     if (state.isSpinning) return;
+    if (!state.hasLocation) return;
     _renewTapCount++;
 
     // 1. Instant local shuffle from candidate pool
@@ -627,8 +690,8 @@ class WheelNotifier extends Notifier<WheelState> {
             cuisine: state.selectedCuisine,
             dish: state.selectedDish,
             dietary: state.dietaryPreferences.toList(),
-            lat: state.latitude,
-            lng: state.longitude,
+            lat: state.latitude!,
+            lng: state.longitude!,
             radius: state.radiusMiles * 1609.34,
             count: count,
             provider: provider,
@@ -643,8 +706,8 @@ class WheelNotifier extends Notifier<WheelState> {
                 cuisine: state.selectedCuisine,
                 dish: state.selectedDish,
                 dietary: state.dietaryPreferences.toList(),
-                lat: state.latitude,
-                lng: state.longitude,
+                lat: state.latitude!,
+                lng: state.longitude!,
                 radius: state.radiusMiles * 1609.34,
                 count: count,
                 provider: null,
@@ -730,14 +793,7 @@ class WheelNotifier extends Notifier<WheelState> {
 
   Future<void> setUseGoogleMapData(bool enabled) async {
     if (state.isSpinning) return;
-    if (enabled) {
-      try {
-        final loc = await LocationService.determinePosition();
-        if (loc != null && ref.mounted) {
-          state = state.copyWith(latitude: loc.latitude, longitude: loc.longitude);
-        }
-      } catch (_) {}
-    }
+    if (!state.hasLocation) return;
     state = state.copyWith(
       useGoogleMapData: enabled,
       activeMode: enabled ? 'restaurant' : state.activeMode,
@@ -753,13 +809,53 @@ class WheelNotifier extends Notifier<WheelState> {
   }
 
   Future<void> refreshLocation() async {
+    state = state.copyWith(isLoading: true, isRequestingLocation: true);
     try {
-      final loc = await LocationService.determinePosition();
-      if (loc != null && ref.mounted) {
-        state = state.copyWith(latitude: loc.latitude, longitude: loc.longitude, modeCache: const {});
-        await loadCandidates();
+      final locResult = await LocationService.requestPosition();
+      if (locResult.isSuccess && ref.mounted) {
+        final loc = locResult.location!;
+        LogService.instance.info('LOCATION', 'Refreshed user GPS: ${loc.latitude}, ${loc.longitude}');
+        state = state.copyWith(
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          clearLocationFailureReason: true,
+          isRequestingLocation: false,
+          modeCache: const {},
+        );
+        _fetchLocationName(loc.latitude, loc.longitude);
+        await prefetchCandidates();
+      } else {
+        if (ref.mounted) {
+          state = state.copyWith(
+            isLoading: false,
+            isRequestingLocation: false,
+            locationFailureReason: locResult.failureReason,
+          );
+        }
+      }
+    } catch (e) {
+      LogService.instance.warn('LOCATION', 'Refresh GPS failed: $e');
+      if (ref.mounted) {
+        state = state.copyWith(
+          isLoading: false,
+          isRequestingLocation: false,
+          locationFailureReason: LocationFailureReason.timeoutOrError,
+        );
+      }
+    }
+  }
+
+  Future<void> _fetchLocationName(double lat, double lng) async {
+    try {
+      final name = await _client.reverseGeocode(lat: lat, lng: lng);
+      if (name != null && ref.mounted) {
+        state = state.copyWith(locationName: name);
       }
     } catch (_) {}
+  }
+
+  void dismissError() {
+    state = state.copyWith(clearError: true);
   }
 
   void setMinRating(double rating) {
@@ -790,6 +886,7 @@ class WheelNotifier extends Notifier<WheelState> {
   }
 
   Future<void> loadCandidates() async {
+    if (!state.hasLocation) return;
     final seq = ++_requestSeq;
     if (!ref.mounted) return;
     state = state.copyWith(isLoading: true, clearError: true);

@@ -551,3 +551,44 @@ func TestTelemetryEndpoints(t *testing.T) {
 	}
 }
 
+func TestReverseGeocodeEndpoint(t *testing.T) {
+	cfg := config.LoadConfig()
+	mockRepo := &db.MockRepository{
+		MockCityState: "Garland, TX",
+	}
+	server := NewServer(cfg, mockRepo)
+
+	// 1. Success case with lat and lng
+	req := httptest.NewRequest("GET", "/api/v1/location/reverse?lat=32.9126&lng=-96.6389", nil)
+	w := httptest.NewRecorder()
+	server.Router().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+
+	var res models.LocationReverseResponse
+	if err := json.NewDecoder(w.Body).Decode(&res); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if res.DisplayName != "Garland, TX" || res.City != "Garland" || res.State != "TX" {
+		t.Fatalf("unexpected reverse geocode response: %+v", res)
+	}
+
+	// 2. Missing params -> 400
+	reqMissing := httptest.NewRequest("GET", "/api/v1/location/reverse?lat=32.9126", nil)
+	wMissing := httptest.NewRecorder()
+	server.Router().ServeHTTP(wMissing, reqMissing)
+	if wMissing.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing lng, got %d", wMissing.Code)
+	}
+
+	// 3. Invalid float -> 400
+	reqInvalid := httptest.NewRequest("GET", "/api/v1/location/reverse?lat=abc&lng=-96.6389", nil)
+	wInvalid := httptest.NewRecorder()
+	server.Router().ServeHTTP(wInvalid, reqInvalid)
+	if wInvalid.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid lat, got %d", wInvalid.Code)
+	}
+}
+

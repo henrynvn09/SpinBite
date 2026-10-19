@@ -37,6 +37,7 @@ type Repository interface {
 	GetTelemetryByID(ctx context.Context, id string) (*models.TelemetryReport, error)
 	SaveGooglePlacesScan(ctx context.Context, lat, lng, radiusMeters float64, candidates []models.WheelCandidate) error
 	GetCachedGooglePlaces(ctx context.Context, lat, lng, radiusMeters float64, minRating float64, minReviews int, count int) ([]models.WheelCandidate, bool, error)
+	GetNearestCityState(ctx context.Context, lat, lng float64) (string, error)
 }
 
 type PostgresRepository struct {
@@ -811,6 +812,43 @@ func (r *PostgresRepository) SaveGooglePlacesScan(ctx context.Context, lat, lng,
 	`
 	_, err := r.pool.Exec(ctx, batchUpsert, placeIDs, names, addresses, ratings, reviewCounts, priceLevels, lngs, lats)
 	return err
+}
+
+var cityStateRegex = regexp.MustCompile(`,\s*([A-Za-z\s\.\-]+),\s*([A-Z]{2})\s+\d{5}`)
+
+func ExtractCityStateFromAddress(address string) string {
+	matches := cityStateRegex.FindStringSubmatch(address)
+	if len(matches) >= 3 {
+		city := strings.TrimSpace(matches[1])
+		state := strings.TrimSpace(matches[2])
+		if city != "" && state != "" {
+			return fmt.Sprintf("%s, %s", city, state)
+		}
+	}
+	return ""
+}
+
+func (r *PostgresRepository) GetNearestCityState(ctx context.Context, lat, lng float64) (string, error) {
+	query := `
+		SELECT address, ST_Distance(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) as dist_meters
+		FROM restaurants
+		WHERE address IS NOT NULL AND length(trim(address)) > 0
+		ORDER BY location <-> ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography
+		LIMIT 1;
+	`
+	var address string
+	var distMeters float64
+	err := r.pool.QueryRow(ctx, query, lng, lat).Scan(&address, &distMeters)
+	if err != nil {
+		return "", err
+	}
+	if distMeters <= 35000 {
+		cityState := ExtractCityStateFromAddress(address)
+		if cityState != "" {
+			return cityState, nil
+		}
+	}
+	return "", nil
 }
 
 

@@ -33,6 +33,9 @@ type Config struct {
 	RateLimitRPM        int
 	RateLimitBurst      int
 	MaxRequestBodyBytes int64
+	HenryAccessPassphrase string
+	HenrySessionSecret    string
+	WebDistDir          string
 	FeatureFlags        FeatureFlags
 }
 
@@ -113,15 +116,35 @@ func LoadConfig() Config {
 		googleKey = os.Getenv("GOOGLE_MAPS_API_KEY")
 	}
 
+	passphrase := os.Getenv("HENRY_ACCESS_PASSPHRASE")
+	sessionSecret := os.Getenv("HENRY_SESSION_SECRET")
+	webDistDir := os.Getenv("WEB_DIST_DIR")
+	if webDistDir != "" {
+		if stat, err := os.Stat(webDistDir); err != nil || !stat.IsDir() {
+			webDistDir = ""
+		}
+	}
+	if webDistDir == "" {
+		for _, candidate := range []string{"/app/web", "app/build/web", "../app/build/web", "./web"} {
+			if stat, err := os.Stat(candidate); err == nil && stat.IsDir() {
+				webDistDir = candidate
+				break
+			}
+		}
+	}
+
 	return Config{
-		Host:                host,
-		Port:                port,
-		DatabaseURL:         dbURL,
-		AdminAPIKey:         adminKey,
-		GooglePlacesAPIKey:  googleKey,
-		RateLimitRPM:        rpm,
-		RateLimitBurst:      burst,
-		MaxRequestBodyBytes: 1 << 20, // 1 MB
+		Host:                  host,
+		Port:                  port,
+		DatabaseURL:           dbURL,
+		AdminAPIKey:           adminKey,
+		GooglePlacesAPIKey:    googleKey,
+		RateLimitRPM:          rpm,
+		RateLimitBurst:        burst,
+		MaxRequestBodyBytes:   1 << 20, // 1 MB
+		HenryAccessPassphrase: passphrase,
+		HenrySessionSecret:    sessionSecret,
+		WebDistDir:            webDistDir,
 		FeatureFlags: FeatureFlags{
 			EnableRankedListView:   true,
 			EnableVetoAction:       true,

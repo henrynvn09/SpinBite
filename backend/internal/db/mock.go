@@ -17,6 +17,7 @@ type MockRepository struct {
 	TelemetryReports    []models.TelemetryReport
 	MockCachedPlaces    []models.WheelCandidate
 	MockIsCovered       bool
+	MockCityState       string
 	SavedScans          []MockScanRecord
 }
 
@@ -136,5 +137,12 @@ func (m *MockRepository) GetCachedGooglePlaces(ctx context.Context, lat, lng, ra
 		return filtered, m.MockIsCovered && len(filtered) > 0, nil
 	}
 	return []models.WheelCandidate{}, false, nil
+}
+
+func (m *MockRepository) GetNearestCityState(ctx context.Context, lat, lng float64) (string, error) {
+	if m.MockCityState != "" {
+		return m.MockCityState, nil
+	}
+	return "Garland, TX", nil
 }
 

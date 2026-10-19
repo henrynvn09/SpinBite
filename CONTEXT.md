@@ -49,7 +49,7 @@ User-level global settings (e.g., Halal, Vegan, Vegetarian) that automatically f
 _Avoid_: Filter tag, allergy
 
 **Mobile Web Client**:
-A dedicated lightweight browser-based interface hosted under the `henry` subdomain for mobile devices.
+A Flutter Web build hosted under the `henry` subdomain for mobile browsers.
 _Avoid_: Website, web page, portal
 
 **Access Passphrase**:
@@ -63,4 +63,13 @@ _Avoid_: Browser login, user account
 **Auth Rate Limiter**:
 A strict rate limiter that limits failed passphrase verification attempts per client IP.
 _Avoid_: Firewall, IP blocker, traffic limiter
+
+**Location Gate**:
+A mandatory blocking full-screen overlay that halts application initialization and candidate queries until true device GPS coordinates are resolved, strictly forbidding any geographic fallbacks.
+_Avoid_: Location prompt, GPS permission modal, fallback location
+
+**Backend Error Alert**:
+A blocking modal alert dialog that informs the user of API or network failures with an actionable retry button, preventing silent degradation.
+_Avoid_: Toast, snackbar, error banner
+
 

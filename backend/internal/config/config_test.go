@@ -83,3 +83,25 @@ func TestLoadConfigCustomSecurity(t *testing.T) {
 	_ = os.Unsetenv("RATE_LIMIT_RPM")
 	_ = os.Unsetenv("RATE_LIMIT_BURST")
 }
+
+func TestLoadConfigHenryWeb(t *testing.T) {
+	tmpDir := t.TempDir()
+	_ = os.Setenv("HENRY_ACCESS_PASSPHRASE", "test-passphrase-256")
+	_ = os.Setenv("HENRY_SESSION_SECRET", "test-session-secret")
+	_ = os.Setenv("WEB_DIST_DIR", tmpDir)
+
+	cfg := LoadConfig()
+	if cfg.HenryAccessPassphrase != "test-passphrase-256" {
+		t.Errorf("expected passphrase test-passphrase-256, got %s", cfg.HenryAccessPassphrase)
+	}
+	if cfg.HenrySessionSecret != "test-session-secret" {
+		t.Errorf("expected session secret test-session-secret, got %s", cfg.HenrySessionSecret)
+	}
+	if cfg.WebDistDir != tmpDir {
+		t.Errorf("expected web dist dir %s, got %s", tmpDir, cfg.WebDistDir)
+	}
+
+	_ = os.Unsetenv("HENRY_ACCESS_PASSPHRASE")
+	_ = os.Unsetenv("HENRY_SESSION_SECRET")
+	_ = os.Unsetenv("WEB_DIST_DIR")
+}

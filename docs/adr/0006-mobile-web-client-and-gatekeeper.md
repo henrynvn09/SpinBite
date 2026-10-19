@@ -9,24 +9,23 @@ Accepted
 A private mobile web experience is required under a dedicated `henry` subdomain (`https://henry.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org`) without exposing sensitive administrative operations or forcing users on mobile devices to re-authenticate on every visit. The mobile Flutter APK continues to consume `/api/v1/*` read endpoints on the apex domain.
 
 ## Decision
-Build a dedicated lightweight single-page mobile web client hosted directly by the Go backend under the `henry` subdomain. Route this subdomain through the existing Cloudflare Tunnel and embed all static web assets in the Go binary using `embed.FS`.
+Build and host the mobile web client using the existing Flutter codebase compiled for web (`flutter build web --release`). Serve the compiled Flutter Web assets from the Go backend on the `henry` subdomain (`https://henry.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org`).
 
-Protect this host with a 256-character Access Passphrase loaded via `HENRY_ACCESS_PASSPHRASE`. Hash this secret at boot to a 32-byte SHA-256 digest, and verify unlock attempts using constant-time comparison against this digest.
+Protect access to the Flutter Web application with a server-side gatekeeper. If a visitor arrives without a valid `spinbite_henry_session` cookie, the Go backend serves an instantaneous, lightweight HTML unlock screen instead of the Flutter bundle.
 
-When the user enters or pastes the passphrase on the unlock screen, the frontend client automatically saves it in browser `localStorage`. On page load, the frontend checks `localStorage` and automatically submits the passphrase to `POST /auth` if no valid session cookie exists.
+The unlock screen validates the 256-character Access Passphrase loaded via `HENRY_ACCESS_PASSPHRASE`. The backend compares the SHA-256 digest of incoming passphrases against the boot digest in constant time.
 
-Upon successful verification at `POST /auth`, issue a stateless HMAC-SHA256 signed Client Session cookie (`spinbite_henry_session`) with `HttpOnly`, `SameSite=Strict`, and a 1-year lifetime (`Max-Age=31536000`).
+When the user enters the passphrase, the unlock page saves it to browser `localStorage` and submits `POST /auth`. Upon verification, the backend issues an `HttpOnly`, `SameSite=Strict`, 1-year HMAC session cookie. The page reloads and boots the full Flutter Web application.
 
-Support initial onboarding links via `/?key=<passphrase>` with log scrubbing middleware in Go to prevent secret exposure in access logs, immediately redirecting to clean `/`.
+Support onboarding links via `/?key=<passphrase>` with Go log scrubbing middleware that scrubs query secrets before writing to access logs, redirecting to clean `/`.
 
-Protect the passphrase endpoint with an Auth Rate Limiter that enforces a maximum of 5 failed attempts per minute per IP. Trigger a 15-minute temporary lockout with HTTP 429 and `Retry-After: 900` when this threshold is exceeded.
-
-Render an interactive HTML5 Canvas roulette wheel on the mobile web client with mode selection (Cuisine, Restaurant, Dish), dietary filter pills, and winner dialogs linking to Google Maps.
+Protect `POST /auth` with an Auth Rate Limiter that allows a maximum of 5 failed attempts per minute per IP. Trigger a 15-minute temporary lockout returning HTTP 429 and `Retry-After: 900` when the threshold is exceeded.
 
 ## Consequences
-- The web client loads in under 100 KB on mobile cellular networks.
-- No Node.js build tools or extra deployment containers are required.
-- The passphrase is remembered across browser restarts via local storage and auto-authenticates against the backend.
-- The existing Flutter mobile APK continues to function without configuration changes.
-- Unauthenticated requests cannot read client assets or trigger protected actions.
-- Brute-force attacks against the 256-character secret are neutralized by the 15-minute lockout.
+- 100% visual and behavioral parity with the Android Flutter application, including wheel physics and animations.
+- Zero code duplication between mobile and web clients.
+- Unauthenticated visitors cannot download or inspect the compiled Flutter Web application bundle.
+- The unlock screen loads instantly in under 50ms without waiting for Flutter engine initialization.
+- The passphrase is automatically remembered in browser local storage for seamless background session restoration.
+- The existing Android Flutter APK continues to function without modifications.
+- Brute-force attacks against the 256-character passphrase are neutralized by the 15-minute lockout.
