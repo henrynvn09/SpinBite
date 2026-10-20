@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>SpinBite Launch Video</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        margin: 0; width: 1920px; height: 1080px; overflow: hidden;
+        background: #181111;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      #root {
+        position: relative; width: 100%; height: 100%; overflow: hidden;
+        background: radial-gradient(circle at 60% 50%, #261C1C 0%, #181111 75%, #0F0A0A 100%);
+      }
+      audio { display: none; }
+
+      .clip {
+        position: absolute; inset: 0;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+      }
+
+      /* Typography */
+      .title-large {
+        font-size: 84px; font-weight: 900; line-height: 1.1;
+        color: #FEE2E2; text-align: center; letter-spacing: -0.03em;
+      }
+      .title-accent { color: #DC2626; }
+      .subtitle {
+        font-size: 36px; font-weight: 500; color: #94A3B8;
+        margin-top: 24px; text-align: center;
+      }
+      .badge {
+        display: inline-flex; align-items: center;
+        padding: 10px 24px; border-radius: 9999px;
+        background: rgba(220, 38, 38, 0.2); border: 2px solid #DC2626;
+        color: #F87171; font-size: 22px; font-weight: 800;
+        letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 24px;
+      }
+
+      /* Scene 1: Hook */
+      #scene-1 .speech-bubble {
+        background: #261C1C; border: 3px solid #DC2626; border-radius: 36px;
+        padding: 50px 70px; box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+        text-align: center; max-width: 1050px;
+      }
+
+      /* Showcase Stage (Untimed container holding the timed video) */
+      .showcase-stage {
+        position: absolute; inset: 0;
+        display: flex; align-items: center; justify-content: center;
+        gap: 90px; padding: 40px 80px;
+      }
+
+      /* Phone Mockup Frame */
+      .phone-mockup-wrap {
+        width: 440px; height: 920px;
+        background: #000000; border-radius: 48px;
+        border: 8px solid #334155;
+        box-shadow: 0 40px 100px rgba(0,0,0,0.7), 0 0 40px rgba(220,38,38,0.25);
+        position: relative; overflow: hidden; flex-shrink: 0;
+      }
+      .phone-notch-bar {
+        position: absolute; top: 0; left: 0; right: 0; height: 32px;
+        background: transparent; z-index: 30; pointer-events: none;
+      }
+
+      /* Real Screen Video */
+      #phone-video {
+        width: 100%; height: 100%; object-fit: cover;
+        border-radius: 38px; display: block;
+      }
+
+      /* Side Info Column */
+      .showcase-info {
+        display: flex; flex-direction: column; gap: 28px;
+        max-width: 680px;
+      }
+      .hero-logo-row {
+        display: flex; align-items: center; gap: 20px;
+      }
+      .brand-badge {
+        background: #DC2626; color: #FFFFFF; font-size: 36px;
+        font-weight: 900; padding: 10px 24px; border-radius: 18px;
+        letter-spacing: 0.04em; box-shadow: 0 8px 24px rgba(220,38,38,0.4);
+      }
+      .hero-title {
+        font-size: 72px; font-weight: 900; color: #FEE2E2;
+        letter-spacing: -0.03em; line-height: 1.05;
+      }
+      .step-callout-card {
+        background: #261C1C; border-left: 6px solid #DC2626;
+        border-radius: 20px; padding: 24px 32px;
+        box-shadow: 0 16px 40px rgba(0,0,0,0.4);
+        display: flex; flex-direction: column; gap: 8px;
+      }
+      .step-num {
+        font-size: 18px; font-weight: 800; color: #F87171;
+        text-transform: uppercase; letter-spacing: 0.06em;
+      }
+      .step-headline {
+        font-size: 32px; font-weight: 800; color: #FFFFFF;
+      }
+      .step-sub {
+        font-size: 20px; font-weight: 500; color: #94A3B8; line-height: 1.4;
+      }
+
+      .feature-tags-row {
+        display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px;
+      }
+      .ft-tag {
+        padding: 10px 20px; border-radius: 14px;
+        background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+        color: #FEE2E2; font-size: 18px; font-weight: 700;
+        display: flex; align-items: center; gap: 8px;
+      }
+      .ft-tag.highlight {
+        border-color: #DC2626; background: rgba(220,38,38,0.18); color: #F87171;
+      }
+
+      .hero-cta {
+        display: inline-flex; align-items: center; gap: 12px;
+        padding: 20px 48px; border-radius: 24px;
+        background: #DC2626; color: #FFFFFF; font-size: 26px; font-weight: 800;
+        align-self: flex-start; box-shadow: 0 12px 36px rgba(220,38,38,0.45);
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="22" data-width="1920" data-height="1080">
+
+      <!-- Audio Track -->
+      <audio
+        id="bgm"
+        src="assets/music/happy-beats-business-moves-vol-1-by-ende-dot-app.mp3"
+        data-start="0"
+        data-duration="22"
+        data-volume="0.55"
+        data-track-index="0"
+      ></audio>
+
+      <!-- SCENE 1: Hook (0.0s - 3.5s) -->
+      <section id="scene-1" class="clip" data-start="0" data-duration="3.5" data-track-index="1">
+        <div id="s1-content" class="speech-bubble">
+          <div class="badge">Decision Fatigue</div>
+          <h1 class="title-large">
+            <span style="display:block">"What do you want</span>
+            <span style="display:block">for dinner?"</span>
+          </h1>
+          <p class="subtitle">"I don't know, whatever you want..."</p>
+        </div>
+      </section>
+
+      <!-- MAIN SHOWCASE (Untimed container; timed elements are inside) -->
+      <div id="main-stage" class="showcase-stage">
+        <!-- Phone Frame containing the real screen recording -->
+        <div id="phone-frame" class="phone-mockup-wrap">
+          <div class="phone-notch-bar"></div>
+          <!-- Video timed directly without timed ancestor -->
+          <video
+            id="phone-video"
+            src="assets/video/screen_demo.mp4"
+            playsinline
+            muted
+            data-start="3.5"
+            data-duration="16.4"
+            data-track-index="2"
+          ></video>
+        </div>
+
+        <!-- Information Column on Right -->
+        <div id="side-info" class="showcase-info">
+          <div class="hero-logo-row">
+            <div class="brand-badge">SPINBITE</div>
+            <span style="font-size:28px;font-weight:700;color:#94A3B8;">Real Phone Demo</span>
+          </div>
+
+          <h2 class="hero-title">
+            Gacha your dinner<br />
+            <span class="title-accent">based on your location.</span>
+          </h2>
+
+          <!-- Dynamic Step Callout -->
+          <div id="step-card" class="step-callout-card">
+            <div id="step-num" class="step-num">Step 1 · Preferences</div>
+            <div id="step-title" class="step-headline">Select Cuisines &amp; GPS Radius</div>
+            <div id="step-desc" class="step-sub">Filter thousands of local restaurant dishes in milliseconds.</div>
+          </div>
+
+          <!-- Feature Tags -->
+          <div class="feature-tags-row">
+            <div id="tag-1" class="ft-tag highlight">📍 Live GPS Coordinates</div>
+            <div id="tag-2" class="ft-tag highlight">🍜 20-Dish Roulette</div>
+            <div id="tag-3" class="ft-tag">⭐ Instant Maps Navigation</div>
+          </div>
+
+          <div id="hero-btn" class="hero-cta">
+            <span>Spin Now</span>
+            <span>→</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+
+      // --- SCENE 1 (0.0s - 3.5s) ---
+      tl.fromTo("#s1-content",
+        { scale: 0.88, opacity: 0 },
+        { scale: 1, opacity: 1, duration: 0.8, ease: "back.out(1.5)" }, 0.2
+      );
+      tl.to("#s1-content",
+        { scale: 1.05, opacity: 0, duration: 0.5, ease: "power2.in" }, 3.0
+      );
+
+      // --- SHOWCASE ENTRANCE (3.5s) ---
+      tl.fromTo("#phone-frame",
+        { y: 120, opacity: 0, scale: 0.9 },
+        { y: 0, opacity: 1, scale: 1, duration: 0.9, ease: "power3.out" }, 3.5
+      );
+      tl.fromTo("#side-info",
+        { x: 80, opacity: 0 },
+        { x: 0, opacity: 1, duration: 0.9, ease: "power3.out" }, 3.7
+      );
+
+      // --- BEAT 2: THE WHEEL SPIN & WINNER (at ~8.5s) ---
+      // Real video switches to the 20-dish wheel spin and winner at t=8.5s
+      tl.to("#step-card", {
+        opacity: 0, y: -10, duration: 0.3, onComplete: () => {
+          document.getElementById("step-num").textContent = "Step 2 · The Roulette Spin";
+          document.getElementById("step-title").textContent = "Authentic Physics & Celebration";
+          document.getElementById("step-desc").textContent = "The wheel decelerates and lands on tonight's winning dish: Yellowtail Combo!";
+        }
+      }, 8.2);
+      tl.to("#step-card", { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, 8.5);
+
+      // Pulse the phone frame slightly on winner reveal (~13.5s)
+      tl.to("#phone-frame", {
+        scale: 1.04,
+        duration: 0.3,
+        yoyo: true,
+        repeat: 1,
+        ease: "power2.out"
+      }, 13.5);
+
+      // --- BEAT 3: GOOGLE MAPS NAVIGATION (at ~16.5s) ---
+      tl.to("#step-card", {
+        opacity: 0, y: -10, duration: 0.3, onComplete: () => {
+          document.getElementById("step-num").textContent = "Step 3 · Instant Direction";
+          document.getElementById("step-title").textContent = "One Tap to Google Maps";
+          document.getElementById("step-desc").textContent = "Direct route, photos, and live opening hours for Sushi Sakana Plano.";
+        }
+      }, 16.2);
+      tl.to("#step-card", { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, 16.5);
+      tl.to("#tag-3", { className: "ft-tag highlight", duration: 0.4 }, 16.5);
+
+      // --- OUTRO PAYOFF (20.0s - 22.0s) ---
+      tl.fromTo("#hero-btn",
+        { scale: 1 },
+        { scale: 1.08, duration: 0.4, yoyo: true, repeat: 3, ease: "sine.inOut" }, 19.5
+      );
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

@@ -28,13 +28,31 @@ class WinnerModal extends StatefulWidget {
   State<WinnerModal> createState() => _WinnerModalState();
 }
 
-class _WinnerModalState extends State<WinnerModal> {
+class _WinnerModalState extends State<WinnerModal>
+    with SingleTickerProviderStateMixin {
   late bool _isBookmarked;
+  late AnimationController _bounceController;
+  late Animation<double> _bounceAnimation;
 
   @override
   void initState() {
     super.initState();
     _isBookmarked = widget.isBookmarked;
+    _bounceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+    _bounceAnimation = CurvedAnimation(
+      parent: _bounceController,
+      curve: Curves.elasticOut,
+    );
+    _bounceController.forward();
+  }
+
+  @override
+  void dispose() {
+    _bounceController.dispose();
+    super.dispose();
   }
 
   Future<void> _openMap() async {
@@ -102,13 +120,28 @@ class _WinnerModalState extends State<WinnerModal> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const SizedBox(width: 48),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: celebrationBg,
-                  shape: BoxShape.circle,
+              ScaleTransition(
+                scale: _bounceAnimation,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: celebrationBg,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isDark ? Colors.white12 : const Color(0xFFFECACA),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.accent.withAlpha(isDark ? 50 : 30),
+                        blurRadius: 20,
+                        spreadRadius: 2,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: const Text('🎉', style: TextStyle(fontSize: 40)),
                 ),
-                child: const Text('🎉', style: TextStyle(fontSize: 40)),
               ),
               if (widget.onBookmark != null)
                 IconButton(
@@ -206,15 +239,17 @@ class _WinnerModalState extends State<WinnerModal> {
           if (winner.mode == 'cuisine') ...[
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 52,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  elevation: 2,
+                  shadowColor: AppTheme.primary.withAlpha(80),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                 ),
                 icon: const Icon(Icons.restaurant_menu),
-                label: Text('Spin ${winner.title} Dishes'),
+                label: Text('Spin ${winner.title} Dishes', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                 onPressed: () {
                   Navigator.pop(context);
                   widget.onBridgeAction?.call('dish');
@@ -224,15 +259,17 @@ class _WinnerModalState extends State<WinnerModal> {
           ] else if (winner.mode == 'dish') ...[
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 52,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  elevation: 2,
+                  shadowColor: AppTheme.primary.withAlpha(80),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                 ),
                 icon: const Icon(Icons.storefront),
-                label: const Text('Find Restaurants Serving This'),
+                label: const Text('Find Restaurants Serving This', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                 onPressed: () {
                   Navigator.pop(context);
                   widget.onBridgeAction?.call('restaurant');
@@ -240,18 +277,18 @@ class _WinnerModalState extends State<WinnerModal> {
               ),
             ),
             if (winner.mapUrl.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
-                height: 46,
+                height: 48,
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     foregroundColor: textColor,
                     side: BorderSide(color: secondaryBorder),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                   ),
                   icon: const Icon(Icons.map_outlined, size: 18),
-                  label: const Text('Open in Google Maps'),
+                  label: const Text('Open in Google Maps', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                   onPressed: _openMap,
                 ),
               ),
@@ -259,21 +296,23 @@ class _WinnerModalState extends State<WinnerModal> {
           ] else if (winner.mode == 'restaurant' || winner.mapUrl.isNotEmpty) ...[
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 52,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  elevation: 2,
+                  shadowColor: AppTheme.primary.withAlpha(80),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                 ),
                 icon: const Icon(Icons.map),
-                label: const Text('Open in Google Maps'),
+                label: const Text('Open in Google Maps', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                 onPressed: _openMap,
               ),
             ),
           ],
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
           // Secondary actions: Re-spin & Veto
           Row(
@@ -283,11 +322,11 @@ class _WinnerModalState extends State<WinnerModal> {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: textColor,
                     side: BorderSide(color: secondaryBorder),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                   icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Spin Again'),
+                  label: const Text('Spin Again', style: TextStyle(fontWeight: FontWeight.w700)),
                   onPressed: () {
                     Navigator.pop(context);
                     widget.onRespin();
@@ -301,11 +340,11 @@ class _WinnerModalState extends State<WinnerModal> {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: isDark ? Colors.red.shade300 : Colors.red.shade700,
                       side: BorderSide(color: isDark ? Colors.red.shade700 : Colors.red.shade200),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     icon: const Icon(Icons.block, size: 18),
-                    label: const Text('Veto & Spin'),
+                    label: const Text('Veto & Spin', style: TextStyle(fontWeight: FontWeight.w700)),
                     onPressed: () {
                       Navigator.pop(context);
                       widget.onVetoAndRespin();

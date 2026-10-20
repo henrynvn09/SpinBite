@@ -163,10 +163,36 @@ class _HistorySheetState extends ConsumerState<HistorySheet> with SingleTickerPr
                       Expanded(
                         child: history.isEmpty
                             ? Center(
-                                child: Text(
-                                  'No spin history yet.\nGive the wheel a spin!',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: mutedColor, fontSize: 15),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.primary.withAlpha(isDark ? 30 : 16),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.history_toggle_off_rounded,
+                                          size: 32,
+                                          color: AppTheme.primary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'No spin history yet.\nGive the wheel a spin!',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: mutedColor,
+                                          fontSize: 14.5,
+                                          height: 1.4,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               )
                             : ListView.builder(
@@ -176,21 +202,34 @@ class _HistorySheetState extends ConsumerState<HistorySheet> with SingleTickerPr
                                   return Card(
                                     key: ValueKey('history_${item.id}_$index'),
                                     margin: const EdgeInsets.only(bottom: 10),
+                                    color: isDark ? const Color(0xFF261C1C) : Colors.white,
                                     shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                      side: BorderSide(color: cardBorder),
+                                      borderRadius: BorderRadius.circular(18),
+                                      side: BorderSide(
+                                        color: cardBorder,
+                                        width: 1.0,
+                                      ),
                                     ),
-                                    elevation: 0,
+                                    elevation: 1,
+                                    shadowColor: Colors.black.withAlpha(isDark ? 30 : 8),
                                     child: ListTile(
                                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                                      title: Text(item.title, style: TextStyle(fontWeight: FontWeight.bold, color: textColor)),
+                                      title: Text(
+                                        item.title,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15,
+                                          letterSpacing: -0.2,
+                                          color: textColor,
+                                        ),
+                                      ),
                                       subtitle: Text(
                                         '${item.mode.label} • ${item.spunAt.hour.toString().padLeft(2, '0')}:${item.spunAt.minute.toString().padLeft(2, '0')}',
-                                        style: TextStyle(color: mutedColor, fontSize: 13),
+                                        style: TextStyle(color: mutedColor, fontSize: 12.5),
                                       ),
                                       trailing: item.mapUrl.isNotEmpty
                                           ? IconButton(
-                                              icon: const Icon(Icons.map, color: AppTheme.primary),
+                                              icon: const Icon(Icons.map_rounded, color: AppTheme.primary),
                                               tooltip: 'Open in Maps',
                                               onPressed: () => _openMap(item.mapUrl),
                                             )
@@ -205,10 +244,36 @@ class _HistorySheetState extends ConsumerState<HistorySheet> with SingleTickerPr
                   // Tab 2: Saved Places (Bookmarks)
                   bookmarks.isEmpty
                       ? Center(
-                          child: Text(
-                            'No saved places yet.\nTap the bookmark icon on any winning place to save it!',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: mutedColor, fontSize: 15),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.accent.withAlpha(isDark ? 30 : 16),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.bookmark_border_rounded,
+                                    size: 32,
+                                    color: AppTheme.accent,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'No saved places yet.\nTap the bookmark icon on any winning place to save it!',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: mutedColor,
+                                    fontSize: 14.5,
+                                    height: 1.4,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         )
                       : ListView.builder(
@@ -218,14 +283,27 @@ class _HistorySheetState extends ConsumerState<HistorySheet> with SingleTickerPr
                             return Card(
                               key: ValueKey('bookmark_${candidate.id}'),
                               margin: const EdgeInsets.only(bottom: 10),
+                              color: isDark ? const Color(0xFF261C1C) : Colors.white,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                side: BorderSide(color: cardBorder),
+                                borderRadius: BorderRadius.circular(18),
+                                side: BorderSide(
+                                  color: cardBorder,
+                                  width: 1.0,
+                                ),
                               ),
-                              elevation: 0,
+                              elevation: 1,
+                              shadowColor: Colors.black.withAlpha(isDark ? 30 : 8),
                               child: ListTile(
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                                title: Text(candidate.title, style: TextStyle(fontWeight: FontWeight.bold, color: textColor)),
+                                title: Text(
+                                  candidate.title,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15,
+                                    letterSpacing: -0.2,
+                                    color: textColor,
+                                  ),
+                                ),
                                 subtitle: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -237,7 +315,7 @@ class _HistorySheetState extends ConsumerState<HistorySheet> with SingleTickerPr
                                     const SizedBox(height: 4),
                                     Row(
                                       children: [
-                                        const Icon(Icons.star, color: Colors.amber, size: 16),
+                                        const Icon(Icons.star_rounded, color: Colors.amber, size: 16),
                                         const SizedBox(width: 4),
                                         Text(
                                           candidate.rating.toStringAsFixed(1),
@@ -259,7 +337,7 @@ class _HistorySheetState extends ConsumerState<HistorySheet> with SingleTickerPr
                                   children: [
                                     if (candidate.mapUrl.isNotEmpty)
                                       IconButton(
-                                        icon: const Icon(Icons.map, color: AppTheme.primary),
+                                        icon: const Icon(Icons.map_rounded, color: AppTheme.primary),
                                         tooltip: 'Open in Maps',
                                         onPressed: () => _openMap(candidate.mapUrl),
                                       ),

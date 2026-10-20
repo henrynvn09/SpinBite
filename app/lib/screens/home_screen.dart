@@ -165,17 +165,49 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 child: Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       child: Row(
                         children: [
                           if (FeatureFlags.enableLocalHistory)
-                            IconButton(
-                              icon: Icon(Icons.history_rounded, color: Theme.of(context).colorScheme.onSurface),
-                              tooltip: 'History',
-                              onPressed: _showHistory,
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? const Color(0xFF261C1C)
+                                    : Colors.white,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Theme.of(context).brightness == Brightness.dark
+                                      ? Colors.white12
+                                      : const Color(0xFFF0E4DC),
+                                  width: 1.0,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withAlpha(
+                                      Theme.of(context).brightness == Brightness.dark ? 30 : 8,
+                                    ),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: IconButton(
+                                padding: EdgeInsets.zero,
+                                icon: Icon(
+                                  Icons.history_rounded,
+                                  size: 21,
+                                  color: Theme.of(context).brightness == Brightness.dark
+                                      ? AppTheme.darkTextPrimary
+                                      : AppTheme.textPrimary,
+                                ),
+                                tooltip: 'History',
+                                onPressed: _showHistory,
+                              ),
                             )
                           else
-                            const SizedBox(width: 48),
+                            const SizedBox(width: 42),
                           Expanded(
                             child: Center(
                               child: !wheelState.isGoogleMapMode
@@ -183,17 +215,90 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       activeMode: wheelState.spinMode,
                                       onModeChanged: notifier.setSpinMode,
                                     )
-                                  : const SizedBox.shrink(),
+                                  : Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context).brightness == Brightness.dark
+                                            ? const Color(0xFF261C1C)
+                                            : Colors.white,
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(
+                                          color: Theme.of(context).brightness == Brightness.dark
+                                              ? Colors.white12
+                                              : const Color(0xFFF0E4DC),
+                                          width: 1.0,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withAlpha(
+                                              Theme.of(context).brightness == Brightness.dark ? 30 : 8,
+                                            ),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.explore_rounded, size: 16, color: AppTheme.primary),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            'Google Places',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12.5,
+                                              letterSpacing: -0.2,
+                                              color: Theme.of(context).brightness == Brightness.dark
+                                                  ? AppTheme.darkTextPrimary
+                                                  : AppTheme.textPrimary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                             ),
                           ),
                           if (FeatureFlags.enableDietarySettings)
-                            IconButton(
-                              icon: Icon(Icons.settings_outlined, color: Theme.of(context).colorScheme.onSurface),
-                              tooltip: 'Settings',
-                              onPressed: _showSettings,
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? const Color(0xFF261C1C)
+                                    : Colors.white,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Theme.of(context).brightness == Brightness.dark
+                                      ? Colors.white12
+                                      : const Color(0xFFF0E4DC),
+                                  width: 1.0,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withAlpha(
+                                      Theme.of(context).brightness == Brightness.dark ? 30 : 8,
+                                    ),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: IconButton(
+                                padding: EdgeInsets.zero,
+                                icon: Icon(
+                                  Icons.settings_outlined,
+                                  size: 21,
+                                  color: Theme.of(context).brightness == Brightness.dark
+                                      ? AppTheme.darkTextPrimary
+                                      : AppTheme.textPrimary,
+                                ),
+                                tooltip: 'Settings',
+                                onPressed: _showSettings,
+                              ),
                             )
                           else
-                            const SizedBox(width: 48),
+                            const SizedBox(width: 42),
                         ],
                       ),
                     ),

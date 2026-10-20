@@ -26,3 +26,6 @@ data/
 # Python cache
 __pycache__/
 *.py[cod]
+
+# Hyperframes cache
+.hyperframes/

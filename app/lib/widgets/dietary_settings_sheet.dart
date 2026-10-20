@@ -70,12 +70,38 @@ class DietarySettingsSheet extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               for (final pref in DietaryPreference.values)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(pref.label),
-                  value: state.dietaryPreferences.contains(pref.key),
-                  activeThumbColor: AppTheme.primary,
-                  onChanged: (_) => notifier.toggleDietaryPreference(pref),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.white10 : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Center(
+                        child: Text(
+                          pref == DietaryPreference.halal
+                              ? '🌙'
+                              : (pref == DietaryPreference.vegetarian ? '🥦' : '🌱'),
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      pref.label,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        color: textColor,
+                      ),
+                    ),
+                    value: state.dietaryPreferences.contains(pref.key),
+                    activeThumbColor: AppTheme.primary,
+                    onChanged: (_) => notifier.toggleDietaryPreference(pref),
+                  ),
                 ),
               const SizedBox(height: 8),
               Divider(color: dividerColor),
