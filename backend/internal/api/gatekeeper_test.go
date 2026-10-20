@@ -276,8 +276,56 @@ func TestLegacyHenryPathRedirects(t *testing.T) {
 	}
 
 	loc := resp.Header.Get("Location")
-	if !strings.HasPrefix(loc, "https://henry.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org") {
-		t.Errorf("expected redirect to henry subdomain, got %s", loc)
+	if !strings.HasPrefix(loc, "https://spinbite.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org") {
+		t.Errorf("expected redirect to spinbite subdomain, got %s", loc)
+	}
+
+	// Test /spinbite redirect
+	resp2, err := client.Get(ts.URL + "/spinbite")
+	if err != nil {
+		t.Fatalf("failed to get /spinbite: %v", err)
+	}
+	defer resp2.Body.Close()
+	if resp2.StatusCode != http.StatusMovedPermanently {
+		t.Errorf("expected 301 MovedPermanently, got %d", resp2.StatusCode)
+	}
+	loc2 := resp2.Header.Get("Location")
+	if !strings.HasPrefix(loc2, "https://spinbite.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org") {
+		t.Errorf("expected redirect to spinbite subdomain, got %s", loc2)
+	}
+
+	// Test apex domain non-API root redirects to spinbite subdomain
+	req, err := http.NewRequest(http.MethodGet, ts.URL+"/", nil)
+	if err != nil {
+		t.Fatalf("failed to create req: %v", err)
+	}
+	req.Host = "spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org"
+	resp3, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("failed to execute request: %v", err)
+	}
+	defer resp3.Body.Close()
+	if resp3.StatusCode != http.StatusMovedPermanently {
+		t.Errorf("expected 301 MovedPermanently, got %d", resp3.StatusCode)
+	}
+	loc3 := resp3.Header.Get("Location")
+	if loc3 != "https://spinbite.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org/" {
+		t.Errorf("expected redirect to spinbite subdomain root, got %s", loc3)
+	}
+
+	// Test apex domain API /health endpoint is served directly, not redirected
+	reqHealth, err := http.NewRequest(http.MethodGet, ts.URL+"/health", nil)
+	if err != nil {
+		t.Fatalf("failed to create req: %v", err)
+	}
+	reqHealth.Host = "spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org"
+	respHealth, err := client.Do(reqHealth)
+	if err != nil {
+		t.Fatalf("failed to execute health request: %v", err)
+	}
+	defer respHealth.Body.Close()
+	if respHealth.StatusCode != http.StatusOK {
+		t.Errorf("expected 200 OK on /health with apex host, got %d", respHealth.StatusCode)
 	}
 }
 

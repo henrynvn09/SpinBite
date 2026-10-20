@@ -243,7 +243,7 @@ func (g *Gatekeeper) MintSessionCookie(now time.Time) *http.Cookie {
 		MaxAge:   int(HenrySessionDuration.Seconds()),
 		HttpOnly: true,
 		Secure:   true,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 	}
 }
 
@@ -323,7 +323,7 @@ func (g *Gatekeeper) HandleLogout(w http.ResponseWriter, r *http.Request) {
 		Expires:  time.Unix(0, 0),
 		HttpOnly: true,
 		Secure:   true,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 	}
 	http.SetCookie(w, cookie)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -400,5 +400,7 @@ func isPublicWebAsset(path string) bool {
 		path == "/favicon.ico" ||
 		path == "/robots.txt" ||
 		path == "/apple-touch-icon.png" ||
+		path == "/apple-touch-icon-precomposed.png" ||
+		strings.HasSuffix(path, ".map") ||
 		strings.HasPrefix(path, "/icons/")
 }

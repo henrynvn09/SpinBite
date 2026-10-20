@@ -90,12 +90,19 @@ func (s *Server) Router() http.Handler {
 	r.Get("/auth/logout", s.gatekeeper.HandleLogout)
 	r.Post("/auth/logout", s.gatekeeper.HandleLogout)
 
-	// Legacy path redirect: /henry -> henry subdomain
+	// Path redirects: /henry and /spinbite -> spinbite subdomain
 	r.Get("/henry", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "https://henry.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org/", http.StatusMovedPermanently)
+		http.Redirect(w, r, "https://spinbite.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org/", http.StatusMovedPermanently)
 	})
 	r.Get("/henry/*", func(w http.ResponseWriter, r *http.Request) {
-		target := "https://henry.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org" + strings.TrimPrefix(r.URL.Path, "/henry")
+		target := "https://spinbite.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org" + strings.TrimPrefix(r.URL.Path, "/henry")
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
+	})
+	r.Get("/spinbite", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://spinbite.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org/", http.StatusMovedPermanently)
+	})
+	r.Get("/spinbite/*", func(w http.ResponseWriter, r *http.Request) {
+		target := "https://spinbite.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org" + strings.TrimPrefix(r.URL.Path, "/spinbite")
 		http.Redirect(w, r, target, http.StatusMovedPermanently)
 	})
 
@@ -123,7 +130,23 @@ func (s *Server) Router() http.Handler {
 			_, _ = w.Write([]byte("SpinBite Web Client - Flutter web bundle not yet generated."))
 		})
 	}
-	r.Handle("/*", s.gatekeeper.Middleware(webHandler))
+	gatekeeperMiddleware := s.gatekeeper.Middleware(webHandler)
+
+	r.Handle("/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if colonIdx := strings.Index(host, ":"); colonIdx != -1 {
+			host = host[:colonIdx]
+		}
+
+		// When accessed on the main/apex domain or legacy subdomain, redirect web client requests to the spinbite subdomain
+		if host == "spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org" || host == "henry.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org" {
+			target := "https://spinbite.spinbiteapikladsnqknfdfsighwehkwerwe.dpdns.org" + r.URL.RequestURI()
+			http.Redirect(w, r, target, http.StatusMovedPermanently)
+			return
+		}
+
+		gatekeeperMiddleware.ServeHTTP(w, r)
+	}))
 
 	return r
 }

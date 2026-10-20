@@ -276,21 +276,24 @@ const UnlockScreenHTML = `<!DOCTYPE html>
         const resp = await fetch('/auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
           body: JSON.stringify({ passphrase })
         });
 
         if (resp.ok) {
           localStorage.setItem(STORAGE_KEY, passphrase);
+          sessionStorage.removeItem('auth_in_progress');
           showAlert('Access granted. Loading SpinBite...', 'info');
           setTimeout(() => {
-            window.location.reload();
-          }, 400);
+            window.location.replace('/');
+          }, 300);
         } else if (resp.status === 429) {
           showAlert('Too many failed attempts. Locked out for 15 minutes by rate limiter.', 'error');
           submitBtn.disabled = false;
           btnText.textContent = 'Unlock Session';
         } else {
           localStorage.removeItem(STORAGE_KEY);
+          sessionStorage.removeItem('auth_in_progress');
           showAlert('Invalid access passphrase. Please verify your secret key.', 'error');
           submitBtn.disabled = false;
           btnText.textContent = 'Unlock Session';
@@ -314,9 +317,15 @@ const UnlockScreenHTML = `<!DOCTYPE html>
         return;
       }
 
+      if (sessionStorage.getItem('auth_in_progress')) {
+        sessionStorage.removeItem('auth_in_progress');
+        return;
+      }
+
       const savedKey = localStorage.getItem(STORAGE_KEY);
       if (savedKey) {
         input.value = savedKey;
+        sessionStorage.setItem('auth_in_progress', '1');
         showAlert('Auto-authenticating with saved passphrase...', 'info');
         performAuth(savedKey);
       }

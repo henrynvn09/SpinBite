@@ -83,3 +83,6 @@ flutter build apk --release
 cp build/app/outputs/flutter-apk/app-release.apk ../spinbite-release.apk
 ```
 Release artifacts automatically sync to connected test devices via Syncthing.
+
+### 5. Production & Cloudflare Tunnel Deployment
+For production deployment, Colima setup, Cloudflare Tunnel ingress, and domain migration runbooks, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

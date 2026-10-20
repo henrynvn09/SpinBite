@@ -131,6 +131,11 @@ func (rl *RateLimiter) Allow(ip string) bool {
 func (rl *RateLimiter) Middleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Do not rate limit static web client assets (scripts, styles, images, fonts, wasm)
+			if isStaticAssetRequest(r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
 			clientIP := extractIP(r)
 			if !rl.Allow(clientIP) {
 				w.Header().Set("Retry-After", "60")
@@ -140,6 +145,28 @@ func (rl *RateLimiter) Middleware() func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func isStaticAssetRequest(path string) bool {
+	if strings.HasPrefix(path, "/api/") {
+		return false
+	}
+	ext := ""
+	if idx := strings.LastIndex(path, "."); idx != -1 {
+		ext = strings.ToLower(path[idx:])
+	}
+	switch ext {
+	case ".js", ".mjs", ".wasm", ".css", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".ttf", ".otf", ".woff", ".woff2", ".map", ".html":
+		return true
+	}
+	return strings.HasPrefix(path, "/assets/") ||
+		strings.HasPrefix(path, "/canvaskit/") ||
+		strings.HasPrefix(path, "/icons/") ||
+		path == "/manifest.json" ||
+		path == "/version.json" ||
+		path == "/favicon.ico" ||
+		path == "/favicon.png" ||
+		path == "/robots.txt"
 }
 
 func extractIP(r *http.Request) string {
