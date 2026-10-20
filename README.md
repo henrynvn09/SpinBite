@@ -5,6 +5,10 @@ It combines live restaurant menu data from `crawl-menu` with an interactive roul
 
 [![SpinBite Demo Video](brag-output/brag.jpg)](brag-output/brag.mp4)
 
+https://github.com/user-attachments/assets/382def0d-fc58-4e07-9a47-9bd70db33732
+
+
+
 ## Product Demo
 
 A complete 22-second launch video is available in [brag-output/brag.mp4](brag-output/brag.mp4).
