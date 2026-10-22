@@ -193,7 +193,8 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
 
   void _handlePointerDown(PointerDownEvent event, double wheelDimension) {
     if (widget.candidates.length < 2 || _controller.isAnimating) return;
-    final center = (wheelDimension + 16) / 2;
+    final haloDimension = wheelDimension + 64.0;
+    final center = haloDimension / 2;
     final radius = wheelDimension / 2;
     final dx = event.localPosition.dx - center;
     final dy = event.localPosition.dy - center;
@@ -216,7 +217,8 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
 
   void _handlePointerMove(PointerMoveEvent event, double wheelDimension) {
     if (!_isCharging) return;
-    final center = (wheelDimension + 16) / 2;
+    final haloDimension = wheelDimension + 64.0;
+    final center = haloDimension / 2;
     final radius = wheelDimension / 2;
     final dx = event.localPosition.dx - center;
     final dy = event.localPosition.dy - center;
@@ -347,6 +349,7 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
 
     final screenWidth = MediaQuery.of(context).size.width;
     final wheelDimension = math.min(screenWidth - 48, 320.0).clamp(260.0, 320.0);
+    final haloDimension = wheelDimension + 64.0;
     final optionsList = widget.candidates.map((c) => c.title).join(', ');
 
     final wallElapsedMs = _isCharging ? (DateTime.now().millisecondsSinceEpoch - _chargeStartTime) : 0;
@@ -375,49 +378,18 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
                 alignment: Alignment.center,
                 clipBehavior: Clip.none,
                 children: [
-                  // Ambient and dynamic charging power halo behind wheel
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 50),
-                    width: wheelDimension + 16 + (charge * 32.0),
-                    height: wheelDimension + 16 + (charge * 32.0),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        // Subtle base shadow
-                        BoxShadow(
-                          color: (charge > 0.01 ? const Color(0xFF0284C7) : AppTheme.primary)
-                              .withAlpha(charge > 0.01 ? 40 : 25),
-                          blurRadius: 36,
-                          spreadRadius: 4,
-                          offset: const Offset(0, 10),
+                  // Smooth circular ambient and dynamic charging power halo behind wheel
+                  RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: _chargeController,
+                      builder: (context, _) => CustomPaint(
+                        size: Size(haloDimension, haloDimension),
+                        painter: _WheelHaloPainter(
+                          wheelRadius: wheelDimension / 2,
+                          chargeProgress: charge,
+                          isDark: Theme.of(context).brightness == Brightness.dark,
                         ),
-                        if (charge > 0.01) ...[
-                          // Innermost luminous electric cyan core
-                          BoxShadow(
-                            color: const Color(0xFF67E8F9).withAlpha((charge * 235).clamp(0, 250).toInt()),
-                            blurRadius: 20.0 + (charge * 35.0),
-                            spreadRadius: 4.0 + (charge * 18.0),
-                          ),
-                          // Radiant azure plasma halo
-                          BoxShadow(
-                            color: const Color(0xFF0284C7).withAlpha((charge * 210).clamp(0, 230).toInt()),
-                            blurRadius: 36.0 + (charge * 45.0),
-                            spreadRadius: 8.0 + (charge * 24.0),
-                          ),
-                          // Electric royal cobalt corona
-                          BoxShadow(
-                            color: const Color(0xFF2563EB).withAlpha((charge * 180).clamp(0, 200).toInt()),
-                            blurRadius: 55.0 + (charge * 55.0),
-                            spreadRadius: 12.0 + (charge * 32.0),
-                          ),
-                          // Deep atmospheric sapphire bloom
-                          BoxShadow(
-                            color: const Color(0xFF1D4ED8).withAlpha((charge * 140).clamp(0, 160).toInt()),
-                            blurRadius: 75.0 + (charge * 65.0),
-                            spreadRadius: 16.0 + (charge * 40.0),
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
                   // RepaintBoundary isolates wheel rotation animation at 60/120fps
@@ -443,7 +415,7 @@ class SpinningWheelWidgetState extends State<SpinningWheelWidget>
                   ),
             // Sleek golden-capped top pointer indicator with physical spring flapper
             Positioned(
-              top: -6,
+              top: 18,
               child: AnimatedBuilder(
                 animation: _pointerController,
                 builder: (context, child) {
@@ -804,7 +776,11 @@ class _WheelPainter extends CustomPainter {
 
     final outerGoldBorder = Paint()
       ..style = PaintingStyle.stroke
-      ..color = const Color(0xFFD97706)
+      ..color = Color.lerp(
+        const Color(0xFFD97706),
+        const Color(0xFFF59E0B),
+        chargeProgress,
+      )!
       ..strokeWidth = 2.0;
     canvas.drawCircle(center, radius - 1, outerGoldBorder);
 
@@ -814,25 +790,13 @@ class _WheelPainter extends CustomPainter {
       ..strokeWidth = 1.5;
     canvas.drawCircle(center, radius - 9, innerGoldBorder);
 
-    if (chargeProgress > 0.01) {
-      final chargeRimGlow = Paint()
-        ..style = PaintingStyle.stroke
-        ..color = Color.lerp(
-          const Color(0xFF0284C7),
-          const Color(0xFF67E8F9),
-          chargeProgress,
-        )!.withAlpha((chargeProgress * 230).clamp(0, 255).toInt())
-        ..strokeWidth = 2.5 + (chargeProgress * 3.5);
-      canvas.drawCircle(center, radius - 1.0, chargeRimGlow);
-    }
-
     // Decorative golden pegs at each slice boundary
     final pegPaint = Paint()
       ..style = PaintingStyle.fill
       ..color = const Color(0xFFF59E0B);
     final pegHighlight = Paint()
       ..style = PaintingStyle.fill
-      ..color = Colors.white.withAlpha(220);
+      ..color = Colors.white.withAlpha((220 + (35 * chargeProgress)).clamp(0, 255).toInt());
 
     final pegStep = sliceCount > 50 ? 4 : (sliceCount > 24 ? 2 : 1);
     final pegRadius = sliceCount > 40 ? 1.8 : (sliceCount > 20 ? 2.4 : 3.2);
@@ -873,16 +837,6 @@ class _WheelPainter extends CustomPainter {
         ..strokeWidth = 3.0
         ..color = Colors.white.withAlpha(streakAlpha);
       canvas.drawCircle(center, radius - 7, streakPaint);
-    }
-
-    // Intensifying golden rim energy aura during hold-to-charge
-    if (chargeProgress > 0.04) {
-      final chargeAlpha = (chargeProgress * 220).clamp(0, 255).toInt();
-      final chargePaint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5 + 5.0 * chargeProgress
-        ..color = const Color(0xFFFBBF24).withAlpha(chargeAlpha);
-      canvas.drawCircle(center, radius - 4, chargePaint);
     }
   }
 
@@ -945,4 +899,81 @@ class _PointerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _WheelHaloPainter extends CustomPainter {
+  final double wheelRadius;
+  final double chargeProgress;
+  final bool isDark;
+
+  _WheelHaloPainter({
+    required this.wheelRadius,
+    required this.chargeProgress,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+
+    // 1. Subtle base ambient radial glow behind wheel (always present)
+    final baseRadius = wheelRadius + 14.0;
+    final basePaint = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          (chargeProgress > 0.01 ? const Color(0xFF0284C7) : AppTheme.primary)
+              .withAlpha(isDark ? 30 : 20),
+          (chargeProgress > 0.01 ? const Color(0xFF0284C7) : AppTheme.primary)
+              .withAlpha(0),
+        ],
+        stops: const [0.75, 1.0],
+      ).createShader(Rect.fromCircle(center: center, radius: baseRadius));
+    canvas.drawCircle(center, baseRadius, basePaint);
+
+    // 2. High-energy multi-layer electric plasma aura during hold-to-charge
+    if (chargeProgress > 0.01) {
+      // Scales smoothly outwards as power charges: extends up to wheelRadius + 30px at 100%
+      final auraRadius = wheelRadius + 12.0 + (chargeProgress * 18.0);
+
+      // Layered electric cyan -> azure plasma -> royal cobalt -> deep sapphire
+      // Outer stop is 100% transparent, completely eliminating rectangular edge clipping
+      final plasmaPaint = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFF67E8F9).withAlpha((chargeProgress * 215).clamp(0, 240).toInt()), // Electric Cyan
+            const Color(0xFF0284C7).withAlpha((chargeProgress * 185).clamp(0, 210).toInt()), // Azure Plasma
+            const Color(0xFF2563EB).withAlpha((chargeProgress * 130).clamp(0, 155).toInt()), // Royal Cobalt
+            const Color(0xFF1D4ED8).withAlpha((chargeProgress * 70).clamp(0, 90).toInt()),   // Deep Sapphire
+            const Color(0x001D4ED8), // 100% Transparent border
+          ],
+          stops: const [
+            0.0,
+            0.45,
+            0.72,
+            0.88,
+            1.0,
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: auraRadius));
+
+      canvas.drawCircle(center, auraRadius, plasmaPaint);
+
+      // Luminous high-frequency energy rim hugging the outer boundary of the wheel
+      final ringPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0 + (chargeProgress * 2.5)
+        ..color = Color.lerp(
+          const Color(0xFF0284C7),
+          const Color(0xFF67E8F9),
+          chargeProgress,
+        )!.withAlpha((chargeProgress * 220).clamp(0, 250).toInt());
+      canvas.drawCircle(center, wheelRadius, ringPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WheelHaloPainter oldDelegate) {
+    return oldDelegate.wheelRadius != wheelRadius ||
+        oldDelegate.chargeProgress != chargeProgress ||
+        oldDelegate.isDark != isDark;
+  }
 }

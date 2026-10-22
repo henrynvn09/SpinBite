@@ -132,5 +132,45 @@ void main() {
       // Spin was cancelled and not triggered
       expect(spinTriggered, isFalse);
     });
+
+    testWidgets('Charging halo renders circular CustomPaint without rectangular BoxShadow', (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SpinningWheelWidget(
+                candidates: testCandidates,
+                isSpinning: false,
+                onSpinTriggered: () {},
+                onWinnerSelected: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final wheelFinder = find.byType(SpinningWheelWidget);
+      expect(wheelFinder, findsOneWidget);
+
+      // Verify that AnimatedContainer with BoxShadow is NOT used for the halo
+      expect(find.byType(AnimatedContainer), findsNothing);
+
+      // Start hold-to-charge
+      final center = tester.getCenter(wheelFinder);
+      final gesture = await tester.startGesture(center);
+      await tester.pump(const Duration(milliseconds: 600));
+
+      final state = tester.state<SpinningWheelWidgetState>(wheelFinder);
+      expect(state.isCharging, isTrue);
+
+      // CustomPaint instances should be present for halo, wheel, and pointer
+      final customPaints = find.byType(CustomPaint);
+      expect(customPaints, findsWidgets);
+
+      await gesture.up();
+      await tester.pump();
+    });
   });
 }

@@ -18,18 +18,18 @@ fi
 echo "==> Post-processing web bundle for complete cache busting..."
 
 # Rename main.dart.js to versioned asset
-cp "$DIST_DIR/main.dart.js" "$DIST_DIR/main.spinbite_v10.dart.js"
+cp "$DIST_DIR/main.dart.js" "$DIST_DIR/main.spinbite_v11.dart.js"
 if [ -f "$DIST_DIR/main.dart.js.map" ]; then
-    cp "$DIST_DIR/main.dart.js.map" "$DIST_DIR/main.spinbite_v10.dart.js.map"
+    cp "$DIST_DIR/main.dart.js.map" "$DIST_DIR/main.spinbite_v11.dart.js.map"
 fi
 
-# Create flutter_bootstrap_v10.js referencing the new versioned bundle with no service worker
-sed -e 's/"mainJsPath":"main.dart.js"/"mainJsPath":"main.spinbite_v10.dart.js"/g' \
+# Create flutter_bootstrap_v11.js referencing the new versioned bundle with no service worker
+sed -e 's/"mainJsPath":"main.dart.js"/"mainJsPath":"main.spinbite_v11.dart.js"/g' \
     -e 's/serviceWorkerSettings: {[[:space:]]*serviceWorkerVersion: "[^"]*"/serviceWorkerSettings: null/g' \
-    "$DIST_DIR/flutter_bootstrap.js" > "$DIST_DIR/flutter_bootstrap_v10.js"
+    "$DIST_DIR/flutter_bootstrap.js" > "$DIST_DIR/flutter_bootstrap_v11.js"
 
 echo "==> Verifying web distribution files..."
-ls -lh "$DIST_DIR/flutter_bootstrap_v10.js" "$DIST_DIR/main.spinbite_v10.dart.js" "$DIST_DIR/index.html"
+ls -lh "$DIST_DIR/flutter_bootstrap_v11.js" "$DIST_DIR/main.spinbite_v11.dart.js" "$DIST_DIR/index.html"
 
 echo "==> Restarting spinbite_api container..."
 docker restart spinbite_api
