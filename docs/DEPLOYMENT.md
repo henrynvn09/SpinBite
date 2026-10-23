@@ -254,6 +254,7 @@ cloudflared tunnel route dns spinbite spinbite.newdomain.org
 # Rebuild Android Release APK (per repository rules, only release APK)
 cd app
 flutter build apk --release --dart-define-from-file=../.env
+cp build/app/outputs/flutter-apk/app-release.apk ~/syncthing/sync-all/spinbite-release.apk
 cp build/app/outputs/flutter-apk/app-release.apk ~/syncthing/spinbite-release.apk
 
 # Rebuild Go API container

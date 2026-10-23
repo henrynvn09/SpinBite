@@ -81,6 +81,7 @@ SpinBite targets release Android builds.
 cd app
 flutter build apk --release
 cp build/app/outputs/flutter-apk/app-release.apk ../spinbite-release.apk
+cp build/app/outputs/flutter-apk/app-release.apk ~/syncthing/sync-all/spinbite-release.apk
 ```
 Release artifacts automatically sync to connected test devices via Syncthing.
 

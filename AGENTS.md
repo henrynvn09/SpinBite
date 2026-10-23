@@ -27,4 +27,4 @@ Whenever designing, reviewing, scaffolding, or styling Flutter mobile interfaces
 
 ### APK Export Destination
 
-Only build and export the release Android APK (`spinbite-release.apk`). Always copy it to `~/syncthing/spinbite-release.apk` so it automatically syncs to the test device. Do not build or sync debug APKs.
+Only build and export the release Android APK (`spinbite-release.apk`). Always copy it to `/Users/ying/syncthing/sync-all/spinbite-release.apk` (as well as `~/syncthing/spinbite-release.apk`) so it automatically syncs to the test device. Do not build or sync debug APKs.

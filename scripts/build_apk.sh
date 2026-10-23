@@ -23,11 +23,18 @@ echo "==> Copying APK to root directory as $TARGET_NAME..."
 cp "$APK_SOURCE" "$ROOT_DIR/$TARGET_NAME"
 
 SYNCTHING_DIR="$HOME/syncthing"
-if [ -d "$SYNCTHING_DIR" ]; then
-    echo "==> Syncing APK to $SYNCTHING_DIR/$TARGET_NAME..."
-    cp "$ROOT_DIR/$TARGET_NAME" "$SYNCTHING_DIR/$TARGET_NAME"
-    echo "==> APK successfully synced to Syncthing."
+SYNC_ALL_DIR="$SYNCTHING_DIR/sync-all"
+
+if [ -d "$SYNC_ALL_DIR" ]; then
+    echo "==> Syncing APK to default destination: $SYNC_ALL_DIR/$TARGET_NAME..."
+    cp "$ROOT_DIR/$TARGET_NAME" "$SYNC_ALL_DIR/$TARGET_NAME"
 fi
+
+if [ -d "$SYNCTHING_DIR" ]; then
+    echo "==> Syncing APK to fallback destination: $SYNCTHING_DIR/$TARGET_NAME..."
+    cp "$ROOT_DIR/$TARGET_NAME" "$SYNCTHING_DIR/$TARGET_NAME"
+fi
+echo "==> APK successfully synced to Syncthing."
 
 echo "==> Build complete: $ROOT_DIR/$TARGET_NAME"
 
